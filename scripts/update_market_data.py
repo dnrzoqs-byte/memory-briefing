@@ -110,6 +110,19 @@ NEWS_STOCK = {
     "AMD": ("AMD stock", "en"),
     "CLS": ("Celestica stock", "en"),
 }
+# 씨킹알파 최신 글 제목(구글 뉴스 RSS의 site: 검색). 원문은 유료이고 자동 접근이 막혀 제목과 링크만 씁니다.
+# 검색어가 본문까지 맞추므로 제목에 종목 이름이 들어간 글만 남깁니다.
+NEWS_SA = [
+    ("AMD", "AMD", ("AMD", "Advanced Micro")),
+    ("CLS", "Celestica", ("Celestica",)),
+    ("TSM", "Taiwan Semiconductor", ("Taiwan Semi", "TSMC", "(TSM", "NYSE:TSM")),
+    ("MU", "Micron", ("Micron",)),
+    ("NVDA", "Nvidia", ("Nvidia", "NVDA")),
+    ("SEMI", "semiconductor stocks", ("Chip", "Semiconductor", "SOXX", "SMH", "Semis", "Memory", "DRAM", "HBM")),
+]
+SA_SKIP = ("Stock Price, Quote", "Earnings Dates", "Company Sentiment", "Dividend History", "Commentary (", "AMDW", "Earnings Call Transcript")
+# 종목 소개 페이지(글이 아님): "Celestica Inc. (CLS) Stock Forecast, Price Target ..." 같은 제목
+SA_PAGE = re.compile(r"\([A-Z.:]{1,10}\) (Stock|Latest|Earnings|Dividend|Company|SEC|Valuation|Profitability|Growth|Momentum|Options|Ratings|Peers|Analyst|Price|Revenue|Ownership|Insider|Short)")
 LANG = {"ko": ("ko", "KR", "KR:ko"), "en": ("en-US", "US", "US:en")}
 
 
@@ -413,6 +426,23 @@ def fetch_all_news() -> dict:
     bundle["sector"].sort(key=lambda x: x["ts"], reverse=True)
     for sym, (q, lang) in NEWS_STOCK.items():
         bundle["stocks"][sym] = fetch_google_news_rss(q, *LANG[lang], max_items=4)
+    sa, seen_sa = [], set()
+    for sym, q, keys in NEWS_SA:
+        for it in fetch_google_news_rss(f"site:seekingalpha.com {q}", *LANG["en"], max_items=30):
+            t = it["title"]
+            if any(s in t for s in SA_SKIP) or SA_PAGE.search(t) or not any(k.lower() in t.lower() for k in keys):
+                continue
+            key = re.sub(r"\W+", "", t)[:50]
+            if not key or key in seen_sa:
+                continue
+            seen_sa.add(key)
+            it["sym"] = sym
+            sa.append(it)
+    # 종목마다 최신 3개까지만 남겨 한두 종목 글이 목록을 다 차지하지 않게 합니다.
+    sa.sort(key=lambda x: x["ts"], reverse=True)
+    per: dict = {}
+    keep = [it for it in sa if per.setdefault(it["sym"], 0) < 3 and not per.__setitem__(it["sym"], per[it["sym"]] + 1)]
+    bundle["sa"] = keep
     return bundle
 
 
@@ -717,6 +747,8 @@ def update_data() -> dict:
     if not news["sector"] and not any(news["stocks"].values()):
         news = prev.get("live_news") or remote.get("live_news") or news
         failed.append("news")
+    elif not news.get("sa"):
+        news["sa"] = ((prev.get("live_news") or {}).get("sa")) or ((remote.get("live_news") or {}).get("sa")) or []
     data["live_news"] = news
 
     # 6) 예전 화면·스크립트 호환 키

@@ -239,8 +239,11 @@
     hynix_x: () => { const v = hynixVal(); return v ? nf(v.x, 1) : null; },
     per: (a) => { const [s, e] = String(a || '').split('|'), q = Q(s); return q && isNum(q.price) && +e > 0 ? nf(q.price / +e, 1) : null; },
     yld: (a) => { const [s, d] = String(a || '').split('|'), q = Q(s); return q && isNum(q.price) && +d > 0 ? nf((+d / q.price) * 100, 1) : null; },
-    disc: () => { const c = Q('005930.KS'), p = Q('005935.KS'); return c && p && c.price ? nf((1 - p.price / c.price) * 100, 1) : null; }
+    disc: () => { const c = Q('005930.KS'), p = Q('005935.KS'); return c && p && c.price ? nf((1 - p.price / c.price) * 100, 1) : null; },
+    px: (a) => { const s = String(a || ''), v = tokPrice(s); return isNum(v) ? px(s, v) : null; },
+    dd: (a) => { const s = String(a || ''), q = Q(s), d = S.deep[s] || {}; const v = q && isNum(q.dd) ? q.dd : isNum(d.hi52) && isNum(d.price) && d.hi52 > 0 ? (d.price / d.hi52 - 1) * 100 : null; return isNum(v) ? nf(Math.abs(v), 0) + '%' : null; }
   };
+  function tokPrice(s) { const q = Q(s); if (q && isNum(q.price)) return q.price; const d = S.deep[s]; return d && isNum(d.price) ? d.price : null; }
   // 오늘의 대응 엔진(assets/engine.js). 서버 1년 일봉에 실시간 점을 더한 기록으로 계산하고, 데이터가 바뀔 때만 다시 계산합니다.
   const ENG_SYMS = HOLD.concat(['^KS11', '^SOX', 'NVDA', '^VIX', '^TNX', 'HYG', 'KRW=X']);
   let engMemo = { key: '', out: null, at: 0 };
@@ -508,7 +511,7 @@
     const P = S.P;
     return `<footer class="foot">
       <p>시세 TradingView(국내 20분·미국 15분 지연, 지수·금리·환율 실시간) · 1년 차트 Yahoo Finance · 메모리 현물가 DRAMeXchange · 수급·컨센서스 네이버 증권</p>
-      <p>서버 데이터 ${esc(P.updated_at || '-')}${P.failed && P.failed.length ? ` · 이번에 못 받은 항목 ${esc(P.failed.join(', '))}(이전 값 유지)` : ''} · 분석 ${esc(S.R.as_of_label || S.R.as_of || '-')}</p>
+      <p>서버 데이터 ${esc(P.updated_at || '-')}${P.failed && P.failed.length ? ` · 이번에 못 받은 항목 ${esc(P.failed.join(', '))}(이전 값 유지)` : ''} · 클로드 분석 ${esc(updLabel())}(월~토 아침, 월~금 오후 자동 갱신)</p>
       <p>오늘 판단은 규칙으로 계산하고, 전망과 추천은 클로드가 사실 자료 위에서 내린 판단입니다. 개인 참고용이며 투자 권유가 아닙니다.</p>
     </footer>`;
   }
@@ -579,8 +582,7 @@
 
   // ---------------------------------------------------------------- 오늘
   function heroCard(E) {
-    const sm = E.summary || {}, c = sm.counts || {}, k = kst(Date.now()), rk = E.risk;
-    const pills = E.levels.slice().reverse().filter((L) => c[L.id]).map((L) => `<span class="cnt ${esc(L.tone)}"><i></i>${esc(L.name)} <b>${c[L.id]}</b></span>`).join('');
+    const sm = E.summary || {}, k = kst(Date.now()), rk = E.risk;
     const risk = rk ? `<a class="hero-r" href="#outlook/signals">
         <span class="hrk-t"><span class="hrk-l">시장 위험</span>${riskBar(rk)}<b class="hrk-v t${rk.lv}">${rk.lv}단계 ${esc(rk.name)}</b></span>
         <span class="hrk-g"><span>현금 목표<b class="num">${esc(rk.cash)}</b></span><span>한 번에 사는 양<b>${esc(rk.unit)}</b></span></span>
@@ -592,7 +594,6 @@
       <p class="hero-s">${esc(sm.body || '')}</p>
       ${risk}
       <p class="hero-n"><i class="dot ${sessions().kr === '장중' ? 'good' : ''}"></i><span>${esc(sessNote())}</span></p>
-      <div class="cnts">${pills}</div>
     </section>`;
   }
   function sessNote() {
@@ -609,11 +610,6 @@
     else if (m >= 930) us = `미국 장은 ${usOpen}에 열립니다.`;
     return [kr, us].filter(Boolean).join(' ');
   }
-  function reasonChips(it) {
-    const rs = (it.reasons || []).filter((x) => x.word && Math.abs(x.c) >= 1.5);
-    const pos = rs.filter((x) => x.c > 0).slice(0, 2), neg = rs.filter((x) => x.c < 0).slice(0, 2);
-    return pos.concat(neg).map((x) => `<span class="rc ${x.c > 0 ? 'pos' : 'neg'}">${esc(x.word)}</span>`).join('');
-  }
   function holdRow(s, it) {
     const q = Q(s), c = it.change;
     const was = c && c.changed ? `<span class="was">어제 ${esc(c.from.name)}</span>` : '';
@@ -623,36 +619,75 @@
       <span class="hr-c"><span class="call ${esc(it.level.tone)}">${esc(it.level.name)}</span>${was}</span>
       <span class="hr-d num ${chgDir(s, q)}">${q ? chgText(s, q) : ''}</span>
       <span class="hr-a">${esc(it.act)}</span>
-      <span class="hr-r">${ltChip(s)}${reasonChips(it)}</span>
+      <span class="hr-r">${ltChip(s)}</span>
     </a>`;
   }
   function holdingsCard(E) {
     const rows = HOLD.map((s) => (E.items[s] ? holdRow(s, E.items[s]) : '')).join('');
-    return card({ id: 'plan', title: '내 종목 대응', sub: '위는 오늘 할 일, 아래 첫 칸은 길게 본 의견', right: tag('view'), body: `<div class="hlist">${rows || '<p class="empty">판단을 계산할 기록이 부족합니다</p>'}</div>` });
+    return card({ id: 'plan', title: '내 종목 대응', sub: '오늘 할 일은 규칙 계산 · 테두리 칸은 클로드의 길게 본 의견', right: tag('view'), body: `<div class="hlist">${rows || '<p class="empty">판단을 계산할 기록이 부족합니다</p>'}</div>` });
   }
-  function claudeTodayCard() {
-    const O = OUT();
-    if (!O.today) return '';
-    return card({ id: 'word', cls: 'cl-card', title: '클로드의 한마디', sub: `${esc(dateLabel(O.as_of))} 판단`, right: tag('view'), body: `<p class="cl-t">${tpl(O.today)}</p>${goLink('#outlook', '큰 그림과 시나리오 보기')}` });
+  // ---------------------------------------------------------------- 클로드 브리핑(갱신마다 다시 쓰는 글)
+  // 클라우드 예약 작업이 월~토 07:30, 월~금 16:30(한국 시간)에 research.json 을 다시 씁니다. 화면에 오르기까지 약 30분.
+  function briefAt() { const B = S.R.brief || {}, t = Date.parse(B.at || S.R.updated_at || ''); return isFinite(t) ? t : null; }
+  function nextRefresh(now) {
+    now = now || Date.now();
+    for (let i = 0; i < 8; i++) {
+      const k = kst(now + i * 86400e3), base = Date.UTC(k.y, k.m - 1, k.d) - 9 * 3600e3, slots = [];
+      if (k.wd >= 1 && k.wd <= 6) slots.push(8 * 60);
+      if (k.wd >= 1 && k.wd <= 5) slots.push(17 * 60);
+      for (const m of slots) { const t = base + m * 60e3; if (t > now) return t; }
+    }
+    return null;
+  }
+  function whenShort(t) { return mdw(t) === mdw(Date.now()) ? '오늘 ' + hm(t) : mdw(t) + ' ' + hm(t); }
+  function updLabel() { const at = briefAt(); return at ? `${whenShort(at)} 갱신` : (S.R.as_of_label || S.R.as_of || ''); }
+  const SA_NAME = { TSM: 'TSMC', MU: '마이크론', NVDA: '엔비디아', SEMI: '반도체', AVGO: '브로드컴' };
+  const symName = (s) => SHORT_NAME[s] || SA_NAME[s] || s;
+  function briefCard() {
+    const B = S.R.brief || {}, O = OUT();
+    if (!B.head) return O.today ? card({ id: 'brief', cls: 'cl-card', title: '클로드 브리핑', sub: esc(updLabel()), right: tag('view'), body: `<p class="cl-t">${tpl(O.today)}</p>${goLink('#outlook', '큰 그림과 시나리오 보기')}` }) : '';
+    const at = briefAt(), age = at ? (Date.now() - at) / 3600e3 : null, nx = nextRefresh();
+    const li = (B.happened || []).map((x) => `<li>${tpl(x.t)}${srcLinks(x.src)}</li>`).join('');
+    const ch = (B.changed || []).map((c) => `<li><span class="br-cn">${esc(c.name || symName(c.sym || ''))}</span><span class="br-cv">${esc(c.from || '')}<i aria-hidden="true">→</i><b>${esc(c.to || '')}</b></span>${c.why ? `<p>${tpl(c.why)}</p>` : ''}</li>`).join('');
+    const wt = (B.watch || []).map((x) => `<li>${tpl(x)}</li>`).join('');
+    return card({ id: 'brief', cls: 'cl-card br', title: '클로드 브리핑', sub: `${esc(updLabel())}${nx ? ' · 다음 ' + esc(whenShort(nx)) + ' 무렵' : ''}`, right: tag('view'), body: `
+      ${age != null && age > 30 ? `<p class="br-stale">자동 갱신이 늦어지고 있습니다. ${Math.floor(age)}시간 전에 쓴 글입니다. 시세와 오늘 판단은 실시간입니다.</p>` : ''}
+      <p class="br-h">${tpl(B.head)}</p>
+      ${B.body ? `<p class="br-b">${tpl(B.body)}</p>` : ''}
+      ${ch ? `<div class="subh">달라진 판단</div><ul class="br-c">${ch}</ul>` : ''}
+      ${wt ? `<div class="subh">다음에 볼 것</div><ul class="bul tight">${wt}</ul>` : ''}
+      ${li ? `<details class="sub-more"><summary>그사이 있었던 일 ${(B.happened || []).length}개와 출처</summary><ul class="br-l">${li}</ul></details>` : ''}
+      ${goLink('#outlook', '큰 그림과 시나리오 보기')}` });
+  }
+
+  // ---------------------------------------------------------------- 실시간 뉴스(수집기가 1시간마다 모으는 제목과 링크)
+  const NEWS = () => S.P.live_news || {};
+  function newsLi(it, opt) {
+    const t = it.ts ? it.ts * 1000 : null, sym = opt && opt.sym && it.sym ? symName(it.sym) : '';
+    return `<li class="nw"><a href="${esc(it.link || '#')}" target="_blank" rel="noopener"><span class="nw-t">${esc(it.title || '')}</span><span class="nw-m">${sym ? `<b>${esc(sym)}</b>` : ''}<span>${esc(it.source || '')}</span>${t ? `<span>${esc(ago(t))}</span>` : ''}</span></a></li>`;
+  }
+  function mineNews() {
+    const out = [], st = NEWS().stocks || {};
+    HOLD.forEach((s) => (st[s] || []).forEach((it) => out.push(Object.assign({ sym: s }, it))));
+    return out.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  }
+  function newsCard(full) {
+    const N = NEWS(), sec = N.sector || [], mine = mineNews(), at = parseKST(N.updated_at || '');
+    if (!sec.length && !mine.length) return '';
+    const sub = `1시간마다 자동 수집${at ? ' · ' + esc(whenShort(at)) : ''}`;
+    if (!full) return card({ id: 'news', title: '실시간 뉴스', sub, right: '<a class="card-x" href="#market/news">더 보기</a>', body: `<ul class="nws">${sec.slice(0, 4).map((x) => newsLi(x)).join('')}</ul>` });
+    return card({ id: 'news', title: '실시간 뉴스', sub, body: `
+      <div class="subh first">반도체·금리</div><ul class="nws">${sec.slice(0, 8).map((x) => newsLi(x)).join('')}</ul>
+      ${mine.length ? `<div class="subh">내 종목</div><ul class="nws">${mine.slice(0, 8).map((x) => newsLi(x, { sym: true })).join('')}</ul>` : ''}
+      <p class="note">제목과 링크만 자동으로 모읍니다. 무엇이 중요한지는 클로드 브리핑에서 하루 두 번 정리합니다.</p>` });
+  }
+  function stockNewsCard(sym) {
+    const L = ((NEWS().stocks || {})[sym] || []).slice(0, 4), sa = (NEWS().sa || []).filter((x) => x.sym === sym).slice(0, 3);
+    if (!L.length && !sa.length) return '';
+    return card({ id: 'snews', title: '이 종목 뉴스', sub: '1시간마다 자동 수집', body: `${L.length ? `<ul class="nws">${L.map((x) => newsLi(x)).join('')}</ul>` : ''}${sa.length ? `<div class="subh">씨킹알파 최신 글</div><ul class="nws">${sa.map((x) => newsLi(x)).join('')}</ul>` : ''}` });
   }
   const STATE_WORD = { good: '우호', bad: '부담', mid: '중립' };
   function stateOf(f) { return !isNum(f) ? '' : f >= 0.15 ? 'good' : f <= -0.15 ? 'bad' : 'mid'; }
-  function vtile(label, value, sub, st, href) {
-    return `<a class="vt" href="${href || '#market'}"><span class="vt-l"><span>${esc(label)}</span>${st ? `<i class="sw ${st}">${STATE_WORD[st]}</i>` : ''}</span><span class="vt-v num">${value}</span><span class="vt-s">${sub || '&nbsp;'}</span></a>`;
-  }
-  function varsCard(E) {
-    const mk = E.market || {}, st = mk.market || {}, R = mk.rates || {}, A = mk.ai || {}, D = mk.memory || {}, X = mk.fx || {};
-    const kr = Q('KR_RATE'), bok = ((S.R.macro || {}).bok || {}), sox = Q('^SOX');
-    const tiles = [
-      vtile('시장 공포', isNum(st.S) ? `${st.S}<small>/100</small>` : '-', `${esc(st.level || '')}${isNum(st.dS) && st.dS !== 0 ? ` · 1주 ${st.dS > 0 ? '+' : ''}${st.dS}` : ''}`, stateOf(st.f), '#market/stress'),
-      vtile('미국 금리 10년', isNum(R.L) ? nf(R.L, 2) + '%' : '-', isNum(R.D) ? `20일 ${bp(R.D)}` : '', stateOf(R.f), '#market/fx'),
-      vtile('한국은행 기준금리', kr && isNum(kr.price) ? nf(kr.price, 2) + '%' : esc(bok.now || '-'), esc(rateChg(kr, 'KRINTR')), '', '#market/rates'),
-      vtile('반도체지수', sox && isNum(sox.price) ? nf(sox.price, 0) : '-', A.ts ? `50일 평균 대비 ${sgn(A.ts.gap50, 0)}` : '', stateOf(A.f), '#market/prices'),
-      vtile('D램 현물', isNum(D.v) ? '$' + nf(D.v, 2) : '-', isNum(D.m28) ? `${D.age}일간 ${sgn(D.m28, 1)}` : '기록 쌓는 중', stateOf(D.f), '#market/spot'),
-      vtile('원/달러', isNum(X.X) ? nf(X.X, 0) + '원' : '-', isNum(X.dX) ? `20일 ${sgn(X.dX * 100, 1)}` : '', isNum(X.dX) ? stateOf(Math.max(-1, Math.min(1, -X.dX / 0.02))) : '', '#market/fx')
-    ];
-    return card({ title: '판단에 쓴 변수', sub: '우호·부담은 내 종목 기준', body: `<div class="vtiles">${tiles.join('')}</div>` });
-  }
   function weekCard() {
     const list = (S.R.calendar || []).filter((e) => { const d = ddays(e.d); return d != null && d >= (e.result ? -1 : 0) && d <= 7; }).slice(0, 6);
     if (!list.length) return '';
@@ -671,7 +706,7 @@
   function vToday() {
     const E = ENG();
     if (!E) return card({ body: '<p class="empty">판단을 계산하지 못했습니다. 위의 새로 고침을 눌러 주세요.</p>' });
-    return heroCard(E) + holdingsCard(E) + claudeTodayCard() + varsCard(E) + weekCard() + howCard();
+    return heroCard(E) + briefCard() + holdingsCard(E) + weekCard() + newsCard(false);
   }
 
   // ---------------------------------------------------------------- 종목
@@ -802,11 +837,13 @@
     return rows.join('');
   }
   function xpItem(x) { return `<li class="xp"><div class="xp-h"><b>${esc(x.who)}</b><span class="xp-d">${esc(x.d || '')}</span></div><p>${tpl(x.t)}</p>${srcLinks(x.src)}</li>`; }
+  const saQuant = (sym) => ((S.R.sa || {}).list || []).find((x) => x.sym === sym && x.rating) || null;
   function expertsCard(sym, q) {
-    const c = CL(sym) || {}, xs = c.experts || [], cons = consensusRows(sym, q);
-    if (!xs.length && !cons && !c.track) return '';
+    const c = CL(sym) || {}, xs = c.experts || [], cons = consensusRows(sym, q), sq = saQuant(sym);
+    const saRow = sq ? `<div class="val-row"><span>씨킹알파 퀀트 등급 <span class="tiny muted">${esc(sq.d || (S.R.sa || {}).d || '')}</span></span><b>${esc(sq.rating)}${isNum(sq.score) ? ' ' + nf(sq.score, 2) : ''}</b></div>` : '';
+    if (!xs.length && !cons && !c.track && !saRow) return '';
     return card({ id: 'experts', title: '전문가 시각', sub: '평균은 실시간 · 이름 있는 의견은 날짜 기준', right: tag('forecast'), body: `
-      ${cons ? `<div class="vals first">${cons}</div>` : ''}
+      ${cons || saRow ? `<div class="vals first">${cons}${saRow}</div>` : ''}
       ${c.track ? `<p class="xp-tr">${tpl(c.track)}</p>${srcLinks(c.track_src)}` : ''}
       ${xs.length ? `<ul class="xps">${xs.map(xpItem).join('')}</ul>` : ''}
       <p class="note">목표가는 하락장에서 늦게 내려옵니다. 고점 때 낸 목표가가 평균에 남아 있어 집계마다 차이가 큽니다. 매도 기준이 아니라 시장 기대의 높이로만 봅니다.</p>` });
@@ -860,7 +897,8 @@
       ${rng ? `<div class="range" aria-label="52주 범위"><div class="bar"></div>${pos.avg > 0 ? `<div class="rf" style="left:${at(pos.avg).toFixed(1)}%" title="내 평균단가"></div>` : ''}<div class="mk" style="left:${at(q.price).toFixed(1)}%"></div></div>
       <div class="range-lb"><span>52주 최저 ${px(sym, q.lo52)}</span><span>최고 ${px(sym, q.hi52)}</span></div>` : ''}
     </section>`;
-    return top + verdictCard(sym, it) + claudeCard(sym, q) + planCard(sym, it, q, H, pos) + expertsCard(sym, q) + profileCard(sym, H, it) + driversCard(it) + numbersCard(sym, q, H, pos);
+    return top + verdictCard(sym, it) + planCard(sym, it, q, H, pos) + claudeCard(sym, q) + expertsCard(sym, q) + stockNewsCard(sym) +
+      `<details class="fold" id="about"><summary><span>어떤 회사인가 · 숫자로 보기 · 판단 변수 전체</span></summary>${profileCard(sym, H, it)}${numbersCard(sym, q, H, pos)}${driversCard(it)}</details>`;
   }
   function vStocks() {
     const sym = HOLD.includes(S.stock) ? S.stock : HOLD[0];
@@ -882,13 +920,13 @@
     return card({ id: 'cycles', title: '지금 어디쯤인가', sub: '네 가지 사이클 위의 위치 · 클로드 판단', right: tag('view'), body: `<ul class="cys">${rows}</ul>` });
   }
   function insightsCard(O) {
-    const li = (O.insights || []).map((x, i) => `<li class="ins">
-      <div class="ins-h"><span class="ins-n num">${i + 1}</span><div><h3>${esc(x.title)}</h3><span class="ins-hz">${esc(x.horizon)}</span></div></div>
+    const li = (O.insights || []).map((x, i) => `<li class="ins"><details class="ins-d"${i === 0 ? ' open' : ''}>
+      <summary class="ins-h"><span class="ins-n num">${i + 1}</span><div><h3>${esc(x.title)}</h3><span class="ins-hz">${esc(x.horizon)}</span></div><i class="ins-x" aria-hidden="true"></i></summary>
       <p class="ins-b">${tpl(x.body)}</p>
       <div class="ins-m"><span>내 종목에는</span><p>${tpl(x.means)}</p></div>
       ${srcLinks(x.src)}
-    </li>`).join('');
-    return card({ id: 'insights', title: '앞으로 1~3년, 다섯 가지', sub: '확인한 사실 위에 얹은 해석', right: tag('view'), body: `<ol class="inss">${li}</ol>` });
+    </details></li>`).join('');
+    return card({ id: 'insights', title: `앞으로 1~3년, ${(O.insights || []).length}가지`, sub: '제목을 누르면 펼쳐집니다', right: tag('view'), body: `<ol class="inss">${li}</ol>` });
   }
   function marketScnCard(O) {
     const li = (O.scenarios || []).map((x) => `<li class="ms ${esc(x.id)}">
@@ -925,9 +963,18 @@
   function vOutlook() {
     const O = OUT(), E = ENG();
     if (!O.headline) return vhead('전망', '') + card({ body: '<p class="empty">전망 자료가 없습니다</p>' });
-    return vhead('전망', `클로드의 판단 · ${esc(dateLabel(O.as_of))} 기준`) +
+    return vhead('전망', `클로드의 판단 · ${esc(updLabel())}`) +
       card({ id: 'big', cls: 'big', title: '큰 그림', right: tag('view'), body: `<p class="big-t">${tpl(O.headline)}</p>` }) +
-      cycleCard(O) + insightsCard(O) + marketScnCard(O) + signalsCard(E) + viewsCard(O) + wrongCard(O);
+      marketScnCard(O) + signalsCard(E) + insightsCard(O) + cycleCard(O) + viewsCard(O) + wrongCard(O) + logCard() + howCard();
+  }
+  function logCard() {
+    const L = (S.R.log || []).slice(0, 20);
+    if (!L.length) return '';
+    const li = L.map((x) => {
+      const t = Date.parse(x.at || ''), ch = (x.changed || []).map((c) => `${c.name || symName(c.sym || '')} ${c.from || ''}→${c.to || ''}`).join(' · ');
+      return `<li><span class="lg-d">${isFinite(t) ? esc(mdw(t) + ' ' + hm(t)) : esc(x.at || '')}</span><p>${tpl(x.head || '')}</p>${ch ? `<p class="lg-c">${esc(ch)}</p>` : ''}</li>`;
+    }).join('');
+    return `<details class="card more" id="log"><summary>갱신 기록 ${L.length}개 · 지난 판단과 바뀐 점</summary><div class="more-b"><ul class="lgs">${li}</ul><p class="note">클로드가 월~토 아침, 월~금 오후에 새 자료를 확인해 다시 씁니다. 지난 판단은 지우지 않고 여기에 남깁니다.</p></div></details>`;
   }
 
   // ---------------------------------------------------------------- 추천
@@ -1006,13 +1053,33 @@
     </li>`;
   }
   const PK_AS_OF = () => (S.R.picks || {}).as_of || S.R.as_of;
-  function watchCard(PK) {
-    const li = (PK.watch || []).map((it) => miniRow(it, 'watch')).join('');
-    return li ? card({ id: 'watch', title: '조건이 맞으면', sub: '좋은 종목이지만 지금은 조건을 기다립니다', right: tag('view'), body: `<ul class="pms">${li}</ul>` }) : '';
+  function otherCard(PK) {
+    const w = (PK.watch || []).map((it) => miniRow(it, 'watch')).join(''), a = (PK.avoid || []).map((it) => miniRow(it, 'avoid')).join('');
+    if (!w && !a) return '';
+    return card({ id: 'watch', title: '조건부와 피할 종목', sub: '좋아도 지금은 조건을 기다리거나, 싸 보여도 사지 않는 이유', right: tag('view'), body: `
+      ${w ? `<div class="subh first">조건이 맞으면</div><ul class="pms">${w}</ul>` : ''}
+      ${a ? `<div class="subh" id="avoid">지금은 피할 종목</div><ul class="pms">${a}</ul>` : ''}` });
   }
-  function avoidCard(PK) {
-    const li = (PK.avoid || []).map((it) => miniRow(it, 'avoid')).join('');
-    return li ? card({ id: 'avoid', title: '지금은 피할 종목', sub: '싸 보여도 사지 않는 이유', right: tag('view'), body: `<ul class="pms">${li}</ul>` }) : '';
+  function saCard() {
+    const A = S.R.sa || {}, AP = A.alpha || {};
+    if (!(A.list || []).length && !AP.rule) return '';
+    const rows = (A.list || []).map((it) => {
+      const pp = pickPrice(it);
+      return `<li class="sa-i">
+        <div class="sa-h"><b>${esc(it.name)}${it.code ? `<span class="sk-code">${esc(it.code)}</span>` : ''}</b><span class="sa-r">${esc(it.rating || '')}${isNum(it.score) ? ` <span class="num">${nf(it.score, 2)}</span>` : ''}</span></div>
+        <div class="sa-p">${pp ? `<span class="num">${px(it.sym, pp.price)}</span>${isNum(pp.chg) ? `<span class="num ${dir(pp.chg)}">${sgn(pp.chg, 2)}</span>` : ''}` : ''}${it.tag ? `<span class="sa-tag ${esc(it.tagk || '')}">${esc(it.tag)}</span>` : ''}</div>
+        ${it.take ? `<p class="sa-t">${tpl(it.take)}</p>` : ''}
+      </li>`;
+    }).join('');
+    const ap = AP.rule ? `<div class="sa-ap"><h3>알파 픽스(유료 추천 서비스)</h3><p>${tpl(AP.rule)}</p>${AP.perf ? `<p>${tpl(AP.perf)}</p>` : ''}${(AP.recent || []).length ? `<ul class="bul tight">${AP.recent.map((x) => `<li>${tpl(x.t)}</li>`).join('')}</ul>` : ''}${srcLinks(AP.src)}</div>` : '';
+    const heads = (NEWS().sa || []).slice(0, 6);
+    return card({ id: 'sa', title: '씨킹알파는 지금', sub: `퀀트 등급 ${esc(A.d || '')} 기준 · 글 제목은 1시간마다 자동`, right: tag('forecast'), body: `
+      ${A.intro ? `<p class="ab-m first">${tpl(A.intro)}</p>` : ''}
+      ${rows ? `<div class="subh">퀀트 등급 강한 매수 · 반도체와 AI 하드웨어</div><ul class="sa-l">${rows}</ul>${srcLinks(A.src)}` : ''}
+      ${ap}
+      ${A.take ? `<div class="cl-key sa-k"><span>클로드가 보는 차이</span><p>${tpl(A.take)}</p></div>` : ''}
+      ${heads.length ? `<div class="subh">씨킹알파 최신 글</div><ul class="nws">${heads.map((x) => newsLi(x, { sym: true })).join('')}</ul>` : ''}
+      ${A.note ? `<p class="note">${tpl(A.note)}</p>` : ''}` });
   }
   function methodCard(PK) {
     const m = (PK.method || []).map((x) => `<li>${tpl(x)}</li>`).join('');
@@ -1021,27 +1088,10 @@
   function vPicks() {
     const PK = S.R.picks || {}, E = ENG(), rk = E && E.risk;
     if (!(PK.items || []).length) return vhead('추천', '') + card({ body: '<p class="empty">추천 자료가 없습니다</p>' });
-    return vhead('추천', `지금 시점 클로드의 추천 · ${esc(dateLabel(PK.as_of))} 기준`) + mixCard(PK, rk) + picksCard(PK, rk) + watchCard(PK) + avoidCard(PK) + methodCard(PK);
+    return vhead('추천', `클로드의 추천 · 점검 ${esc(updLabel())}`) + mixCard(PK, rk) + picksCard(PK, rk) + saCard() + otherCard(PK) + methodCard(PK);
   }
 
   // ---------------------------------------------------------------- 시장과 일정
-  function policyCard() {
-    const M = S.R.macro || {}, fed = M.fed || {}, bok = M.bok || {}, kr = Q('KR_RATE'), us = Q('US_RATE');
-    const live = !!(kr || us);
-    const row = (name, now, chg, o, nextTxt) => `<div class="pr">
-      <div class="pr-h"><span class="pr-n">${esc(name)}</span><b class="pr-v num">${esc(now)}</b></div>
-      ${chg ? `<p class="pr-c">${esc(chg)}</p>` : ''}
-      ${o.t ? `<p class="pr-t">${tag('fact')} ${esc(o.t)}</p>` : ''}
-      ${o.market ? `<p class="pr-t">${tag('forecast')} ${esc(o.market)}</p>` : ''}
-      ${nextTxt ? `<p class="pr-x">${esc(nextTxt)}</p>` : ''}${srcLinks(o.src)}
-    </div>`;
-    const dd = ddays(fed.next);
-    const fedNext = fed.next ? `다음 결정 ${mdw(parseKST(fed.next))}${isNum(dd) && dd >= 0 ? ' · D-' + dd : ''}` : '';
-    const bokNext = bok.next ? `다음 결정 ${mdw(parseKST(bok.next))}` : bok.next_label ? `다음 결정 ${bok.next_label}` : '';
-    return card({ id: 'rates', title: '정책금리', sub: live ? '실시간 값 · TradingView' : '분석 자료 기준', body:
-      row('한국은행', kr && isNum(kr.price) ? nf(kr.price, 2) + '%' : bok.now || '-', rateChg(kr, 'KRINTR'), bok, bokNext) +
-      row('미국 연준', us && isNum(us.price) ? `${nf(us.price - 0.25, 2)}~${nf(us.price, 2)}%` : fed.now || '-', rateChg(us, 'USINTR'), fed, fedNext) });
-  }
   const SIG_PLAIN = { vix: '변동성 지수(VIX)', sox: '반도체지수, 50일 평균 대비', kospi: '코스피, 50일 평균 대비', nvda: '엔비디아, 50일 평균 대비', us10y: '미국 10년물 금리', credit: '하이일드 채권, 50일 평균 대비', dram: 'DDR5 현물, 약 4주 변화' };
   function stressCard() {
     const P = S.P, st = stressNow(), sig = st.sig || [], score = st.score, lc = levelCls(score);
@@ -1088,17 +1138,31 @@
     past.reverse();
     return { up, past };
   }
-  function vMarket() {
-    const C = calSplit(), srcs = S.R.sources || {};
-    const ev = (S.R.events || []).slice(0, 8);
+  function policyRows() {
+    const M = S.R.macro || {}, fed = M.fed || {}, bok = M.bok || {}, kr = Q('KR_RATE'), us = Q('US_RATE'), dd = ddays(fed.next);
+    const row = (name, now, bits) => `<div class="pol"><span class="pol-n">${esc(name)}</span><b class="num">${esc(now)}</b><span class="pol-s">${esc(bits.filter(Boolean).join(' · '))}</span></div>`;
+    const fedNext = fed.next ? `다음 ${mdw(parseKST(fed.next))}${isNum(dd) && dd >= 0 ? ' D-' + dd : ''}` : '';
+    const bokNext = bok.next ? `다음 ${mdw(parseKST(bok.next))}` : bok.next_label ? `다음 ${bok.next_label}` : '';
+    const more = [bok.t ? `<p>${tag('fact')} 한국은행: ${esc(bok.t)}</p>` : '', bok.market ? `<p>${tag('forecast')} ${esc(bok.market)}</p>` : '', fed.t ? `<p>${tag('fact')} 연준: ${esc(fed.t)}</p>` : '', fed.market ? `<p>${tag('forecast')} ${esc(fed.market)}</p>` : ''].join('');
+    return `<div class="pols" id="rates">${row('한국은행', kr && isNum(kr.price) ? nf(kr.price, 2) + '%' : bok.now || '-', [rateChg(kr, 'KRINTR'), bokNext])}${row('미국 연준', us && isNum(us.price) ? `${nf(us.price - 0.25, 2)}~${nf(us.price, 2)}%` : fed.now || '-', [rateChg(us, 'USINTR'), fedNext])}</div>
+      ${more ? `<details class="sub-more"><summary>금리 결정과 시장 예상</summary><div class="sub-b">${more}${srcLinks((bok.src || []).concat(fed.src || []))}</div></details>` : ''}`;
+  }
+  function scheduleCard() {
+    const C = calSplit();
+    return card({ id: 'upcoming', title: '일정과 금리', sub: '한국 시간 · 관련 종목 표시', body: `${policyRows()}
+      <div class="subh">다가오는 일정</div><ul class="evlist">${C.up.map((e) => evRow(e, { notes: true })).join('') || '<li class="empty">예정된 일정이 없습니다</li>'}</ul>
+      ${C.past.length ? `<details class="sub-more" id="past"><summary>지난 일정과 결과 ${Math.min(8, C.past.length)}개</summary><ul class="evlist">${C.past.slice(0, 8).map((e) => evRow(e)).join('')}</ul></details>` : ''}` });
+  }
+  function refCards() {
+    const srcs = S.R.sources || {}, ev = (S.R.events || []).slice(0, 12);
     const gl = (S.R.glossary || []).map((g) => `<div class="gl-i"><dt>${esc(g.w)}</dt><dd>${esc(g.t)}</dd></div>`).join('');
-    return vhead('시장', '판단에 쓰는 대내외 변수와 일정') + policyCard() +
-      card({ id: 'upcoming', title: '다가오는 일정', sub: '한국 시간 · 관련 종목 표시', body: `<ul class="evlist">${C.up.map((e) => evRow(e, { notes: true })).join('') || '<li class="empty">예정된 일정이 없습니다</li>'}</ul>` }) +
-      stressCard() + pricesCard() + spotCard('') + checklistCard('') + ratesFxCard() +
-      (C.past.length ? card({ id: 'past', title: '지난 일정과 결과', body: `<ul class="evlist">${C.past.slice(0, 8).map((e) => evRow(e)).join('')}</ul>` }) : '') +
-      card({ id: 'events', title: '최근 사건', sub: '최신순 · 주가가 움직인 이유', body: `<ul class="tl">${ev.map((e) => `<li><span class="dt num">${esc(e.d)}</span><div><h3>${tag(e.k)} ${esc(e.title)}</h3><p>${tpl(e.body)}</p>${srcLinks(e.src)}</div></li>`).join('')}</ul>` }) +
-      card({ id: 'glossary', title: '용어 풀이', body: `<dl class="gl">${gl}</dl><p class="note">${tag('fact')} 공시나 보도로 확인 ${tag('forecast')} 기관이나 회사의 전망 ${tag('view')} 이 페이지의 판단 ${tag('report')} 보도의 해석</p>` }) +
+    return (ev.length ? `<details class="card more" id="events"><summary>최근 사건 정리 ${ev.length}개</summary><div class="more-b"><ul class="tl">${ev.map((e) => `<li><span class="dt num">${esc(e.d)}</span><div><h3>${tag(e.k)} ${esc(e.title)}</h3><p>${tpl(e.body)}</p>${srcLinks(e.src)}</div></li>`).join('')}</ul></div></details>` : '') +
+      `<details class="card more" id="glossary"><summary>용어 풀이 ${(S.R.glossary || []).length}개</summary><div class="more-b"><dl class="gl">${gl}</dl><p class="note">${tag('fact')} 공시나 보도로 확인 ${tag('forecast')} 기관이나 회사의 전망 ${tag('view')} 이 페이지의 판단 ${tag('report')} 보도의 해석</p></div></details>` +
       `<details class="card more"><summary>출처 ${Object.keys(srcs).length}개</summary><ul class="src-list">${Object.keys(srcs).map((k) => `<li><a href="${esc(srcs[k].u)}" target="_blank" rel="noopener">${esc(srcs[k].n)}</a></li>`).join('')}</ul></details>`;
+  }
+  function vMarket() {
+    return vhead('시장', '뉴스와 시세는 자동으로 들어오고, 해석은 클로드가 하루 두 번 다시 씁니다') +
+      newsCard(true) + scheduleCard() + pricesCard() + stressCard() + spotCard('') + ratesFxCard() + refCards();
   }
 
   // ================================================================ 11. 렌더·라우팅
@@ -1234,13 +1298,14 @@
       ${ins.length ? `<ul class="facts mt12">${ins.map((t) => `<li>${tag('view')}<div>${esc(t)}</div></li>`).join('')}</ul>` : ''}
       ${chart}
       ${srcLinks(['dramx'])}
+      ${checklistCard('')}
     </section>`;
   }
   function checklistCard(c) {
     const L = (S.R.cycle || {}).peak_checklist || [], D = S.P.dram || {};
     const on = L.filter((x) => x.status === 'on').length;
-    return `<section class="card ${c}">
-      <div class="ch"><h3>메모리 사이클 정점 신호</h3><span class="sub">${L.length}개 중 ${on}개 켜짐</span></div>
+    if (!L.length) return '';
+    return `<details class="sub-more ${c}" id="checklist"><summary>메모리 사이클 정점 신호 · ${L.length}개 중 ${on}개 켜짐</summary>
       <ul class="chk">${L.map((x) => {
         let live = '';
         if (x.live === 'dram' && D.ddr5_16g) live = ` 현재 DDR5 16Gb $${nf(D.ddr5_16g.price, 2)}(${sgn(D.ddr5_16g.chg_pct)}).`;
@@ -1248,7 +1313,7 @@
         return `<li>${badge(x.status)}<div><h4>${esc(x.item)}</h4><p>${tpl(tt)}${dot}${esc(live)}</p>${srcLinks(x.src)}</div></li>`;
       }).join('')}</ul>
       <p class="note mt8">켜짐은 정점 쪽 신호가 나타났다는 뜻, 완충은 하락 충격을 줄여 주는 요인입니다.</p>
-    </section>`;
+    </details>`;
   }
   function valBlock(sym, q, H) {
     const V = H.val || {};
@@ -1428,7 +1493,7 @@
     if (best && (best.updated_ts || 0) > (S.P.updated_ts || 0)) { S.P = best; serCache.clear(); changed = true; }
     try {
       const r = await getJSON('data/research.json?t=' + now);
-      if (r && r.as_of && (r.version !== S.R.version || r.as_of !== S.R.as_of)) { S.R = r; changed = true; }
+      if (r && r.as_of && (r.version !== S.R.version || r.as_of !== S.R.as_of || r.updated_at !== S.R.updated_at)) { S.R = r; changed = true; }
     } catch (e) { /* 파일로 열었을 때 등 */ }
     return changed ? 'new' : got ? 'same' : 'fail';
   }
@@ -1490,6 +1555,7 @@
     const PK = S.R.picks || {}, m = {};
     HOLD.forEach((x) => { if (TV[x]) m[x] = TV[x]; });
     ['items', 'watch', 'avoid'].forEach((k) => (PK[k] || []).forEach((it) => { if (it.tv && it.sym) m[it.sym] = it.tv; }));
+    ((S.R.sa || {}).list || []).forEach((it) => { if (it.tv && it.sym && !m[it.sym]) m[it.sym] = it.tv; });
     return m;
   }
   async function fromTVDeep() {
@@ -1682,6 +1748,7 @@
     if (!location.hash && q) history.replaceState(null, '', location.pathname + location.search + '#' + (LEGACY[q] || (VIEWS.some((v) => v.id === q) ? q : 'today')));
     applyRoute(false);
     document.addEventListener('click', onClick);
+    document.addEventListener('toggle', (e) => { if (e.target && e.target.open && e.target.querySelector && e.target.querySelector('.chart')) { mountCharts(); bindTips(document.getElementById('view')); } }, true);
     window.addEventListener('hashchange', () => applyRoute(true));
     const br = document.getElementById('btnRefresh');
     if (br) br.addEventListener('click', () => refresh(true));

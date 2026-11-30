@@ -1,0 +1,73 @@
+name: Promote research refresh
+
+# 클로드 예약 작업이 claude/ 브랜치에 올린 분석(data/research.json)을 검사한 뒤 main 에 반영합니다.
+# 코드나 다른 파일은 가져오지 않고 research.json 하나만 가져옵니다. index.html 은 main 의 최신 시세로 다시 만듭니다.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['data/research.json']
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'research.json 을 가져올 브랜치나 커밋'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: briefing-updater
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SRC: ${{ github.event.inputs.ref || github.sha }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Take research.json from the refresh branch and check it
+        run: |
+          git fetch origin "$SRC" || true
+          cp data/research.json /tmp/prev_research.json
+          git show "$SRC:data/research.json" > /tmp/new_research.json
+          cp /tmp/new_research.json data/research.json
+          python scripts/research_tool.py validate --prev /tmp/prev_research.json
+
+      - name: Rebuild index.html and push to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          apply() {
+            cp /tmp/new_research.json data/research.json
+            python -c "import json,sys; sys.path.insert(0,'scripts'); import update_market_data as u; u.inject_into_index_html(json.load(open('data/latest_briefing.json',encoding='utf-8')))"
+            git add data/research.json index.html
+          }
+          apply
+          if git diff --staged --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "chore(research): 클로드 분석 갱신 반영 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST [skip ci]"
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            echo "push rejected, rebuilding on top of the latest main"
+            git fetch origin main
+            git reset --hard origin/main
+            apply
+            git diff --staged --quiet && exit 0
+            git commit -m "chore(research): 클로드 분석 갱신 반영 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST [skip ci]"
+          done
+          exit 1
+
+      - name: Delete the refresh branch
+        if: github.event_name == 'push'
+        run: git push origin --delete "${GITHUB_REF#refs/heads/}" || true
