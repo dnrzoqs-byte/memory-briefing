@@ -762,16 +762,6 @@ details.pk-more[open] > summary::after { transform: rotate(-135deg) translateY(-
 .br-c p { margin-top: 4px; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
 .bul.tight { margin-top: 0; gap: 6px; }
 
-.nws { display: grid; }
-.nw { border-top: 1px solid var(--line); }
-.nw:first-child { border-top: 0; }
-.nw a { display: grid; gap: 4px; padding: 11px 0; }
-.nw:first-child a { padding-top: 2px; }
-.nw:last-child a { padding-bottom: 2px; }
-.nw-t { font-size: 14.5px; font-weight: 600; line-height: 1.5; letter-spacing: -0.02em; color: var(--ink); }
-.nw-m { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--muted); }
-.nw-m b { color: var(--view); font-weight: 750; }
-
 .sa-l { display: grid; }
 .sa-i { padding: 12px 0; border-top: 1px solid var(--line); }
 .sa-i:first-child { border-top: 0; padding-top: 0; }

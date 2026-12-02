@@ -656,39 +656,13 @@
       ${age != null && age > 30 ? `<p class="br-stale">자동 갱신이 늦어지고 있습니다. ${Math.floor(age)}시간 전에 쓴 글입니다. 시세와 오늘 판단은 실시간입니다.</p>` : ''}
       <p class="br-h">${tpl(B.head)}</p>
       ${B.body ? `<p class="br-b">${tpl(B.body)}</p>` : ''}
+      ${li ? `<div class="subh">핵심 소식</div><ul class="br-l">${li}</ul>` : ''}
       ${ch ? `<div class="subh">달라진 판단</div><ul class="br-c">${ch}</ul>` : ''}
       ${wt ? `<div class="subh">다음에 볼 것</div><ul class="bul tight">${wt}</ul>` : ''}
-      ${li ? `<details class="sub-more"><summary>그사이 있었던 일 ${(B.happened || []).length}개와 출처</summary><ul class="br-l">${li}</ul></details>` : ''}
-      <p class="br-how">위의 새로 고침은 시세·뉴스·오늘 판단을 바로 다시 받습니다. 이 글은 클로드가 사실을 확인해 쓰는 데 20~30분이 걸려 하루 두 번 자동으로 씁니다. 바로 다시 쓰게 하려면 <a href="${RERUN_URL}" target="_blank" rel="noopener">지금 다시 쓰기</a>를 눌러 claude.ai에서 실행합니다.</p>
+      <p class="br-how">위의 새로 고침은 시세와 오늘 판단을 바로 다시 받습니다. 이 글은 클로드가 사실을 확인해 쓰는 데 20~30분이 걸려 하루 두 번 자동으로 씁니다. 바로 다시 쓰게 하려면 <a href="${RERUN_URL}" target="_blank" rel="noopener">지금 다시 쓰기</a>를 눌러 claude.ai에서 실행합니다.</p>
       ${goLink('#outlook', '큰 그림과 시나리오 보기')}` });
   }
 
-  // ---------------------------------------------------------------- 실시간 뉴스(수집기가 1시간마다 모으는 제목과 링크)
-  const NEWS = () => S.P.live_news || {};
-  function newsLi(it, opt) {
-    const t = it.ts ? it.ts * 1000 : null, sym = opt && opt.sym && it.sym ? symName(it.sym) : '';
-    return `<li class="nw"><a href="${esc(it.link || '#')}" target="_blank" rel="noopener"><span class="nw-t">${esc(it.title || '')}</span><span class="nw-m">${sym ? `<b>${esc(sym)}</b>` : ''}<span>${esc(it.source || '')}</span>${t ? `<span>${esc(ago(t))}</span>` : ''}</span></a></li>`;
-  }
-  function mineNews() {
-    const out = [], st = NEWS().stocks || {};
-    HOLD.forEach((s) => (st[s] || []).forEach((it) => out.push(Object.assign({ sym: s }, it))));
-    return out.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  }
-  function newsCard(full) {
-    const N = NEWS(), sec = N.sector || [], mine = mineNews(), at = parseKST(N.updated_at || '');
-    if (!sec.length && !mine.length) return '';
-    const sub = `1시간마다 자동 수집${at ? ' · ' + esc(whenShort(at)) : ''}`;
-    if (!full) return card({ id: 'news', title: '실시간 뉴스', sub, right: '<a class="card-x" href="#market/news">더 보기</a>', body: `<ul class="nws">${sec.slice(0, 4).map((x) => newsLi(x)).join('')}</ul>` });
-    return card({ id: 'news', title: '실시간 뉴스', sub, body: `
-      <div class="subh first">반도체·금리</div><ul class="nws">${sec.slice(0, 8).map((x) => newsLi(x)).join('')}</ul>
-      ${mine.length ? `<div class="subh">내 종목</div><ul class="nws">${mine.slice(0, 8).map((x) => newsLi(x, { sym: true })).join('')}</ul>` : ''}
-      <p class="note">제목과 링크만 자동으로 모읍니다. 무엇이 중요한지는 클로드 브리핑에서 하루 두 번 정리합니다.</p>` });
-  }
-  function stockNewsCard(sym) {
-    const L = ((NEWS().stocks || {})[sym] || []).slice(0, 4), sa = (NEWS().sa || []).filter((x) => x.sym === sym).slice(0, 3);
-    if (!L.length && !sa.length) return '';
-    return card({ id: 'snews', title: '이 종목 뉴스', sub: '1시간마다 자동 수집', body: `${L.length ? `<ul class="nws">${L.map((x) => newsLi(x)).join('')}</ul>` : ''}${sa.length ? `<div class="subh">씨킹알파 최신 글</div><ul class="nws">${sa.map((x) => newsLi(x)).join('')}</ul>` : ''}` });
-  }
   const STATE_WORD = { good: '우호', bad: '부담', mid: '중립' };
   function stateOf(f) { return !isNum(f) ? '' : f >= 0.15 ? 'good' : f <= -0.15 ? 'bad' : 'mid'; }
   function weekCard() {
@@ -709,7 +683,7 @@
   function vToday() {
     const E = ENG();
     if (!E) return card({ body: '<p class="empty">판단을 계산하지 못했습니다. 위의 새로 고침을 눌러 주세요.</p>' });
-    return heroCard(E) + briefCard() + holdingsCard(E) + weekCard() + newsCard(false);
+    return heroCard(E) + briefCard() + holdingsCard(E) + weekCard();
   }
 
   // ---------------------------------------------------------------- 종목
@@ -900,7 +874,7 @@
       ${rng ? `<div class="range" aria-label="52주 범위"><div class="bar"></div>${pos.avg > 0 ? `<div class="rf" style="left:${at(pos.avg).toFixed(1)}%" title="내 평균단가"></div>` : ''}<div class="mk" style="left:${at(q.price).toFixed(1)}%"></div></div>
       <div class="range-lb"><span>52주 최저 ${px(sym, q.lo52)}</span><span>최고 ${px(sym, q.hi52)}</span></div>` : ''}
     </section>`;
-    return top + verdictCard(sym, it) + planCard(sym, it, q, H, pos) + claudeCard(sym, q) + expertsCard(sym, q) + stockNewsCard(sym) +
+    return top + verdictCard(sym, it) + planCard(sym, it, q, H, pos) + claudeCard(sym, q) + expertsCard(sym, q) +
       `<details class="fold" id="about"><summary><span>어떤 회사인가 · 숫자로 보기 · 판단 변수 전체</span></summary>${profileCard(sym, H, it)}${numbersCard(sym, q, H, pos)}${driversCard(it)}</details>`;
   }
   function vStocks() {
@@ -1075,13 +1049,11 @@
       </li>`;
     }).join('');
     const ap = AP.rule ? `<div class="sa-ap"><h3>알파 픽스(유료 추천 서비스)</h3><p>${tpl(AP.rule)}</p>${AP.perf ? `<p>${tpl(AP.perf)}</p>` : ''}${(AP.recent || []).length ? `<ul class="bul tight">${AP.recent.map((x) => `<li>${tpl(x.t)}</li>`).join('')}</ul>` : ''}${srcLinks(AP.src)}</div>` : '';
-    const heads = (NEWS().sa || []).slice(0, 6);
-    return card({ id: 'sa', title: '씨킹알파는 지금', sub: `퀀트 등급 ${esc(A.d || '')} 기준 · 글 제목은 1시간마다 자동`, right: tag('forecast'), body: `
+    return card({ id: 'sa', title: '씨킹알파는 지금', sub: `퀀트 등급 ${esc(A.d || '')} 기준 · 클로드가 갱신마다 다시 확인`, right: tag('forecast'), body: `
       ${A.intro ? `<p class="ab-m first">${tpl(A.intro)}</p>` : ''}
       ${rows ? `<div class="subh">퀀트 등급 강한 매수 · 반도체와 AI 하드웨어</div><ul class="sa-l">${rows}</ul>${srcLinks(A.src)}` : ''}
       ${ap}
       ${A.take ? `<div class="cl-key sa-k"><span>클로드가 보는 차이</span><p>${tpl(A.take)}</p></div>` : ''}
-      ${heads.length ? `<div class="subh">씨킹알파 최신 글</div><ul class="nws">${heads.map((x) => newsLi(x, { sym: true })).join('')}</ul>` : ''}
       ${A.note ? `<p class="note">${tpl(A.note)}</p>` : ''}` });
   }
   function methodCard(PK) {
@@ -1164,8 +1136,8 @@
       `<details class="card more"><summary>출처 ${Object.keys(srcs).length}개</summary><ul class="src-list">${Object.keys(srcs).map((k) => `<li><a href="${esc(srcs[k].u)}" target="_blank" rel="noopener">${esc(srcs[k].n)}</a></li>`).join('')}</ul></details>`;
   }
   function vMarket() {
-    return vhead('시장', '뉴스와 시세는 자동으로 들어오고, 해석은 클로드가 하루 두 번 다시 씁니다') +
-      newsCard(true) + scheduleCard() + pricesCard() + stressCard() + spotCard('') + ratesFxCard() + refCards();
+    return vhead('시장', '시세와 일정은 자동으로 들어오고, 해석은 클로드가 하루 두 번 다시 씁니다') +
+      scheduleCard() + pricesCard() + stressCard() + spotCard('') + ratesFxCard() + refCards();
   }
 
   // ================================================================ 11. 렌더·라우팅
