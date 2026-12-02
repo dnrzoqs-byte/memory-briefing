@@ -34,7 +34,7 @@
 
 - 날짜와 연도를 넣어 찾습니다("2026년 12월 2일 코스피 마감", "December 2, 2026 chip stocks"). 결과에 다른 해의 같은 날짜 기사가 자주 섞이니, 기사 주소와 본문의 연도를 꼭 확인합니다.
 - 최근 이틀 뉴스는 `mode: "extended"`로 찾습니다.
-- 가장 빠른 최신 기사 출처는 `data/latest_briefing.json`의 `live_news`(sector·stocks·sa)입니다. 최근 7일 기사 제목과 링크가 있고, 정리 화면에도 링크가 나옵니다. 링크(news.google.com/rss/articles/...)를 WebFetch로 열면 원문으로 갑니다.
+- 가장 빠른 최신 기사 단서는 `data/latest_briefing.json`의 `live_news`(sector·stocks·sa)입니다. 최근 7일 기사 제목이 정리 화면에 나옵니다. 링크(news.google.com/rss/articles/...)는 WebFetch로 원문이 열리지 않으니, **제목을 그대로 WebSearch(extended)로 찾아** 언론사 원문 주소를 확인하고 그 주소를 출처로 씁니다.
 - 시세 숫자(종가·등락률)는 `data/latest_briefing.json`을 출처로 쓸 수 있습니다. `sources`에 `px_srv`(이름에 수집 시각을 적음, 주소는 사이트)를 두고 씁니다. 다만 이유와 해석은 기사로 확인합니다.
 - 서두르지 않습니다. 25~40분을 쓰고, 웹 검색과 원문 읽기는 합쳐 40번 안쪽으로 끝냅니다.
 
