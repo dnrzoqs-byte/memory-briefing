@@ -308,13 +308,14 @@ def context() -> None:
     # 뉴스(수집기)
     N = L.get("live_news") or {}
     out(f"\n## 자동 수집 뉴스 제목({N.get('updated_at')}) · 사실 확인 전에는 쓰지 말 것")
+    out("(링크는 WebFetch 로 열면 원문으로 갑니다. 연도와 날짜를 원문에서 다시 확인하세요)")
     for it in (N.get("sector") or [])[:18]:
-        out(f"- {it.get('pubDate')} [{it.get('source')}] {it.get('title')}")
+        out(f"- {it.get('pubDate')} [{it.get('source')}] {it.get('title')}\n  {it.get('link')}")
     for s in HOLD:
         for it in ((N.get("stocks") or {}).get(s) or [])[:3]:
-            out(f"- ({NAME[s]}) {it.get('pubDate')} [{it.get('source')}] {it.get('title')}")
+            out(f"- ({NAME[s]}) {it.get('pubDate')} [{it.get('source')}] {it.get('title')}\n  {it.get('link')}")
     for it in (N.get("sa") or [])[:12]:
-        out(f"- (씨킹알파 {it.get('sym')}) {it.get('pubDate')} {it.get('title')}")
+        out(f"- (씨킹알파 {it.get('sym')}) {it.get('pubDate')} {it.get('title')}\n  {it.get('link')}")
     # 지금 글
     B = R.get("brief") or {}
     out("\n## 지금 브리핑(이번 갱신에서 다시 씀)")

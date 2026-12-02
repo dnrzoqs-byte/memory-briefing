@@ -830,3 +830,5 @@ details.fold[open] > summary::after { transform: rotate(-135deg) translateY(-2px
   .pol { grid-template-columns: auto minmax(0, 1fr); }
   .pol-s { grid-column: 1 / -1; text-align: left; }
 }
+.br-how { margin-top: 14px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+.br-how a { color: var(--accent-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }

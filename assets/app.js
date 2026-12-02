@@ -628,6 +628,8 @@
   }
   // ---------------------------------------------------------------- 클로드 브리핑(갱신마다 다시 쓰는 글)
   // 클라우드 예약 작업이 월~토 07:30, 월~금 16:30(한국 시간)에 research.json 을 다시 씁니다. 화면에 오르기까지 약 30분.
+  // 아침 예약 작업 화면(로그인한 본인만 실행 가능). 시각과 상관없이 돌리면 그때 기준으로 다시 씁니다.
+  const RERUN_URL = 'https://claude.ai/code/routines/trig_01LGkkU3oek7jppzqbwRwLz1';
   function briefAt() { const B = S.R.brief || {}, t = Date.parse(B.at || S.R.updated_at || ''); return isFinite(t) ? t : null; }
   function nextRefresh(now) {
     now = now || Date.now();
@@ -657,6 +659,7 @@
       ${ch ? `<div class="subh">달라진 판단</div><ul class="br-c">${ch}</ul>` : ''}
       ${wt ? `<div class="subh">다음에 볼 것</div><ul class="bul tight">${wt}</ul>` : ''}
       ${li ? `<details class="sub-more"><summary>그사이 있었던 일 ${(B.happened || []).length}개와 출처</summary><ul class="br-l">${li}</ul></details>` : ''}
+      <p class="br-how">위의 새로 고침은 시세·뉴스·오늘 판단을 바로 다시 받습니다. 이 글은 클로드가 사실을 확인해 쓰는 데 20~30분이 걸려 하루 두 번 자동으로 씁니다. 바로 다시 쓰게 하려면 <a href="${RERUN_URL}" target="_blank" rel="noopener">지금 다시 쓰기</a>를 눌러 claude.ai에서 실행합니다.</p>
       ${goLink('#outlook', '큰 그림과 시나리오 보기')}` });
   }
 
@@ -1649,7 +1652,8 @@
     if (live.n || live.deep || srv === 'new') softRender(); else renderStatus();
     if (manual) {
       const msg = live.n ? `실시간 시세 ${live.n}개 반영 · ${hms(S.liveAt)}` : '실시간 시세를 받지 못했습니다. 서버 데이터를 씁니다';
-      toast(msg + (srv === 'new' ? ' · 새 분석 반영' : ''));
+      const at = briefAt();
+      toast(msg + (srv === 'new' ? ' · 새 클로드 분석 반영' : at ? ` · 분석은 ${whenShort(at)} 글` : ''));
     }
   }
   function liveDelay() {
