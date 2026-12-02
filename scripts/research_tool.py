@@ -169,11 +169,27 @@ def validate(R: dict, P: dict | None) -> tuple[list, list]:
             err.append(f"calendar[{i}].at 형식 오류: {e.get('at')!r}")
     # 추천: 추천일 가격(p0·d0)은 바꾸지 않습니다
     PK = R.get("picks") or {}
-    for it in PK.get("items") or []:
-        if it.get("sym") != "CASH" and (not isinstance(it.get("p0"), (int, float)) or not it.get("d0")):
+    items = PK.get("items") or []
+    if not (3 <= len(items) <= 6):
+        err.append(f"매수 추천(picks.items)은 3~6개여야 합니다({len(items)}개)")
+    if PK.get("watch"):
+        err.append("picks.watch(조건부 목록)는 쓰지 않습니다. 매수 추천이 아니면 빼고, 기록이 필요하면 closed 로 옮깁니다")
+    for it in items:
+        if it.get("sym") == "CASH":
+            err.append("picks.items 에 현금(CASH)을 넣지 않습니다. 현금 몫은 시장 위험 단계가 화면에 보여 줍니다")
+            continue
+        if not isinstance(it.get("p0"), (int, float)) or not it.get("d0"):
             err.append(f"추천 {it.get('sym')} 에 p0·d0 가 없습니다")
-        if it.get("entry") and not (len(it["entry"]) == 2 and it["entry"][0] < it["entry"][1]):
-            err.append(f"추천 {it.get('sym')} entry 는 [낮은값, 높은값]")
+        tg = it.get("target")
+        if not (isinstance(tg, list) and len(tg) == 2 and all(isinstance(v, (int, float)) for v in tg) and tg[0] < tg[1]):
+            err.append(f"추천 {it.get('sym')} 에 12개월 목표 target [낮은값, 높은값] 이 필요합니다")
+        if not isinstance(it.get("review"), (int, float)):
+            err.append(f"추천 {it.get('sym')} 에 재검토 가격 review 가 필요합니다")
+        if not it.get("tv"):
+            err.append(f"추천 {it.get('sym')} 에 실시간 시세용 tv 심볼이 필요합니다")
+    for it in PK.get("closed") or []:
+        if not (isinstance(it.get("exit"), (int, float)) and it.get("exit_d") and it.get("why")):
+            err.append(f"뺀 추천 {it.get('sym')} 에 exit·exit_d·why 가 필요합니다")
     if P:
         def p0map(D):
             m = {}
@@ -269,7 +285,7 @@ def context() -> None:
     # 추천 현황
     PK = R.get("picks") or {}
     tick = {}
-    for k in ("items", "watch", "avoid"):
+    for k in ("items", "avoid"):
         for it in PK.get(k) or []:
             if it.get("tv"):
                 tick[it["sym"]] = it["tv"]
@@ -277,20 +293,23 @@ def context() -> None:
         if it.get("tv"):
             tick.setdefault(it["sym"], it["tv"])
     tv = tv_quotes(tick) if tick else {}
-    out("\n## 추천·관심·피할 종목(추천일 가격 p0 는 바꾸지 않음)")
+    out("\n## 매수 추천·피할 종목(추천일 가격 p0 는 바꾸지 않음)")
+    out("매수 추천은 '지금 사도 되는 가장 좋은 종목'만 둡니다. 12개월 목표 여력이 줄었거나 이유가 깨졌거나 더 나은 종목이 있으면 closed 로 옮기고 바꿉니다.")
     if "_err" in tv:
         out(f"- TradingView 시세를 받지 못했습니다({tv['_err']}). 가격은 검색으로 확인하세요")
-    for k in ("items", "watch", "avoid"):
+    for k in ("items", "avoid"):
         for it in PK.get(k) or []:
             if it.get("sym") == "CASH":
                 continue
             d = tv.get(it["sym"]) or []
             p = d[0] if d else None
             since = f"{(p / it['p0'] - 1) * 100:+.1f}%" if isinstance(p, (int, float)) and it.get("p0") else "-"
-            ent = it.get("entry")
             st = ""
-            if ent and isinstance(p, (int, float)):
-                st = " · 상태 " + ("다시 보기(재검토 아래)" if it.get("review") and p < it["review"] else "나눠 사기(살 구간 안)" if p <= ent[1] else "기다리기(살 구간 위)")
+            tg = it.get("target")
+            if isinstance(p, (int, float)) and isinstance(tg, list) and len(tg) == 2:
+                st = f" · 12개월 목표 가운데까지 {((tg[0] + tg[1]) / 2 / p - 1) * 100:+.0f}%"
+            if isinstance(p, (int, float)) and it.get("review") and p < it["review"]:
+                st += " · 재검토 가격 아래(다시 보기)"
             out(f"- [{k}] {it.get('name')}: 지금 {fmt_px(it['sym'], p)} · 추천일 {it.get('d0')} {fmt_px(it['sym'], it.get('p0'))} · 추천 뒤 {since}{st}")
     # 일정
     out("\n## 일정(지난 10일 결과 없는 것 · 앞으로 21일)")

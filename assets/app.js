@@ -962,13 +962,13 @@
   }
   function pickCall(it, pp, rk) {
     if (it.sym === 'CASH') return { tone: 'hold', name: '위험 단계만큼', t: rk ? `지금 목표는 투자금의 ${rk.cash}` : '' };
-    if (!pp || !it.entry) return { tone: 'hold', name: '확인 중', t: '' };
-    const p = pp.price, lo = it.entry[0], hi = it.entry[1];
-    if (isNum(it.review) && p < it.review) return { tone: 'warn', name: '다시 보기', t: `재검토 가격 ${pS(it.sym, it.review)} 아래라 이유부터 다시 봅니다` };
-    if (p <= hi) return { tone: 'add', name: '나눠 사기', t: `살 구간 ${rangeTxt(it.sym, lo, hi)} 안 · 한 번에 ${rk ? rk.unit : '4분의 1'}` };
-    return { tone: 'wait', name: '기다리기', t: `${pS(it.sym, hi)} 아래로 오면 나눠 삽니다` };
+    if (!pp) return { tone: 'add', name: '매수', t: '' };
+    if (isNum(it.review) && pp.price < it.review) return { tone: 'warn', name: '다시 보기', t: `재검토 가격 ${pS(it.sym, it.review)} 아래라 이유부터 다시 봅니다` };
+    return { tone: 'add', name: '매수', t: `지금 가격에서 나눠 삽니다 · 한 번에 정한 금액의 ${rk ? rk.unit : '4분의 1'}${rk && rk.lv >= 3 ? `(시장 위험 ${rk.lv}단계)` : ''}` };
   }
-  const since = (it, pp) => (pp && pp.live && isNum(it.p0) && it.p0 > 0 ? (pp.price / it.p0 - 1) * 100 : null);
+  // 12개월 목표 가운데 값이 지금 가격보다 몇 % 위인지(실시간)
+  const upside = (it, pp) => (pp && Array.isArray(it.target) && it.target.length === 2 ? (((it.target[0] + it.target[1]) / 2) / pp.price - 1) * 100 : null);
+  const since = (it, pp) => { if (!(pp && pp.live && isNum(it.p0) && it.p0 > 0)) return null; const v = (pp.price / it.p0 - 1) * 100; return Math.abs(v) < 0.05 ? 0 : v; };
   function pickKV(it, d) {
     if (!d) return '';
     const cell = (k, v) => `<div><span>${k}</span><b class="num">${v}</b></div>`;
@@ -980,7 +980,8 @@
   function pickItem(it, rk) {
     const pp = it.sym === 'CASH' ? null : pickPrice(it), call = pickCall(it, pp, rk), sc = since(it, pp);
     const pxRow = pp ? `<div class="pk-px"><b class="num">${px(it.sym, pp.price)}</b>${isNum(pp.chg) ? `<span class="num ${dir(pp.chg)}">${sgn(pp.chg, 2)}</span>` : '<span class="muted">추천일 가격</span>'}${isNum(sc) ? `<span class="pk-since">추천 뒤 <b class="num ${dir(sc)}">${sgn(sc, 1)}</b></span>` : ''}</div>` : '';
-    const plan = it.entry ? `<div class="pk-plan"><span>살 구간<b class="num">${esc(rangeTxt(it.sym, it.entry[0], it.entry[1]))}</b></span><span>재검토<b class="num">${esc(pS(it.sym, it.review))}</b></span><span>기간<b>${esc(it.horizon || '')}</b></span><span>확신<b>${esc(it.conv || '')}</b></span></div>` : '';
+    const up = upside(it, pp);
+    const plan = Array.isArray(it.target) ? `<div class="pk-plan"><span>12개월 목표<b class="num">${esc(rangeTxt(it.sym, it.target[0], it.target[1]))}</b></span><span>지금 대비<b class="num ${dir(up)}">${isNum(up) ? sgn(up, 0) : '-'}</b></span><span>재검토<b class="num">${esc(pS(it.sym, it.review))}</b></span><span>확신 · 기간<b>${esc((it.conv || '') + ' · ' + (it.horizon || ''))}</b></span></div>` : '';
     return `<li class="pk">
       <div class="pk-h"><div class="pk-id"><span class="pk-k">${esc(it.kind || '')}</span><h3>${esc(it.name)}${it.code ? `<span class="sk-code">${esc(it.code)}</span>` : ''}</h3><p>${esc(it.role || '')}</p></div><span class="call ${esc(call.tone)}">${esc(call.name)}</span></div>
       ${pxRow}
@@ -1002,7 +1003,7 @@
     const a = calc(PK.items), w = calc(PK.avoid);
     if (!a && !w) return '';
     const cell = (k, x) => `<div class="stat"><span class="lb">${k}</span><span class="vl num ${x ? dir(x.avg) : ''}">${x ? sgn(x.avg, 1) : '-'}</span></div>`;
-    return `<div class="stats rec">${cell(`추천 ${a ? a.n : 0}종목 평균`, a)}${cell(`피할 ${w ? w.n : 0}종목 평균`, w)}<div class="stat"><span class="lb">추천한 날</span><span class="vl">${esc(dateLabel(PK.as_of))}</span></div></div>`;
+    return `<div class="stats rec">${cell(`추천 ${a ? a.n : 0}종목 평균`, a)}${cell(`피할 ${w ? w.n : 0}종목 평균`, w)}<div class="stat"><span class="lb">점검</span><span class="vl">${esc(dateLabel(PK.checked || PK.as_of))}</span></div></div>`;
   }
   function mixCard(PK, rk) {
     const M = PK.mix || [];
@@ -1018,7 +1019,10 @@
   }
   function picksCard(PK, rk) {
     const li = (PK.items || []).map((it) => pickItem(it, rk)).join('');
-    return card({ id: 'picks', title: '지금 추천', sub: '반도체 안 1 · AI 다음 병목 1 · 반도체 밖 2 · 현금', right: tag('view'), body: `${recSummary(PK)}<ul class="pks">${li}</ul>` });
+    const kinds = {};
+    (PK.items || []).forEach((it) => { if (it.kind) kinds[it.kind] = (kinds[it.kind] || 0) + 1; });
+    const sub = `지금 사도 되는 종목 ${(PK.items || []).length}개` + Object.keys(kinds).map((k) => ` · ${k} ${kinds[k]}`).join('');
+    return card({ id: 'picks', title: '지금 매수 추천', sub: esc(sub), right: tag('view'), body: `${recSummary(PK)}<ul class="pks">${li}</ul>` });
   }
   function miniRow(it, cls) {
     const pp = pickPrice(it), sc = since(it, pp);
@@ -1031,11 +1035,20 @@
   }
   const PK_AS_OF = () => (S.R.picks || {}).as_of || S.R.as_of;
   function otherCard(PK) {
-    const w = (PK.watch || []).map((it) => miniRow(it, 'watch')).join(''), a = (PK.avoid || []).map((it) => miniRow(it, 'avoid')).join('');
-    if (!w && !a) return '';
-    return card({ id: 'watch', title: '조건부와 피할 종목', sub: '좋아도 지금은 조건을 기다리거나, 싸 보여도 사지 않는 이유', right: tag('view'), body: `
-      ${w ? `<div class="subh first">조건이 맞으면</div><ul class="pms">${w}</ul>` : ''}
-      ${a ? `<div class="subh" id="avoid">지금은 피할 종목</div><ul class="pms">${a}</ul>` : ''}` });
+    const a = (PK.avoid || []).map((it) => miniRow(it, 'avoid')).join('');
+    return a ? card({ id: 'avoid', title: '지금은 피할 종목', sub: '싸 보여도 사지 않는 이유', right: tag('view'), body: `<ul class="pms">${a}</ul>` }) : '';
+  }
+  function closedCard(PK) {
+    const L = (PK.closed || []).filter((it) => isNum(it.p0) && isNum(it.exit));
+    if (!L.length) return '';
+    const li = L.map((it) => {
+      const r = (it.exit / it.p0 - 1) * 100;
+      return `<li class="pm"><div class="pm-h"><b>${esc(it.name)}${it.kind ? `<span class="sk-code">${esc(it.kind)}</span>` : ''}</b><span class="pm-px num ${dir(r)}">${sgn(r, 1)}</span></div>
+        <p class="pm-c">${esc(dateLabel(it.d0))} ${esc(px(it.sym, it.p0))} → ${esc(dateLabel(it.exit_d))} ${esc(px(it.sym, it.exit))}</p>
+        ${it.why ? `<p class="pm-w">${tpl(it.why)}</p>` : ''}</li>`;
+    }).join('');
+    const rec = L.filter((it) => it.kind === '추천'), avg = rec.length ? rec.reduce((s, it) => s + (it.exit / it.p0 - 1) * 100, 0) / rec.length : null;
+    return `<details class="card more" id="closed"><summary>지난 추천과 성적 ${L.length}개${isNum(avg) ? ` · 뺀 추천 평균 ${sgn(avg, 1)}` : ''}</summary><div class="more-b"><ul class="pms">${li}</ul><p class="note">추천에서 뺄 때의 가격과 이유를 지우지 않고 남깁니다. 틀린 추천도 그대로 둡니다.</p></div></details>`;
   }
   function saCard() {
     const A = S.R.sa || {}, AP = A.alpha || {};
@@ -1058,12 +1071,12 @@
   }
   function methodCard(PK) {
     const m = (PK.method || []).map((x) => `<li>${tpl(x)}</li>`).join('');
-    return m ? `<details class="card more"><summary>추천은 이렇게 골랐습니다</summary><div class="more-b"><ol class="olist">${m}</ol><p>추천은 제 판단이며 투자 권유가 아닙니다. 살 구간과 재검토 가격은 추천한 날 기준이고, 실시간 가격으로 오늘의 행동(나눠 사기·기다리기·다시 보기)을 바꿉니다.</p></div></details>` : '';
+    return m ? `<details class="card more"><summary>추천은 이렇게 골랐습니다</summary><div class="more-b"><ol class="olist">${m}</ol><p>추천은 제 판단이며 투자 권유가 아닙니다. 하루 두 번 갱신할 때마다 지금 가격 기준으로 다시 보고, 더는 최선이 아니면 빼서 그때 가격과 이유를 남깁니다. 재검토 가격 아래로 내려가면 '다시 보기'로 바뀝니다.</p></div></details>` : '';
   }
   function vPicks() {
     const PK = S.R.picks || {}, E = ENG(), rk = E && E.risk;
     if (!(PK.items || []).length) return vhead('추천', '') + card({ body: '<p class="empty">추천 자료가 없습니다</p>' });
-    return vhead('추천', `클로드의 추천 · 점검 ${esc(updLabel())}`) + mixCard(PK, rk) + picksCard(PK, rk) + saCard() + otherCard(PK) + methodCard(PK);
+    return vhead('추천', `클로드의 매수 추천 · 점검 ${esc(updLabel())}`) + picksCard(PK, rk) + mixCard(PK, rk) + saCard() + otherCard(PK) + closedCard(PK) + methodCard(PK);
   }
 
   // ---------------------------------------------------------------- 시장과 일정

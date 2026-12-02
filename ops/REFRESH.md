@@ -70,7 +70,11 @@
   - `at`, `px`는 마무리 도구가 채웁니다
 - `outlook`: `headline`(큰 그림), `today`, `policy`(한은·연준 방향 `up`/`down`/`hold`, 위험 신호판에 씀), `cycles`(`at` 위치 0~4, `now` 이름, `t`, `src`), `insights` 다섯 가지(1~3년 시야, `body` 사실, `means` 내 종목에 뜻), `scenarios`(12개월, 확률·조건·결과·대응), `scen_note`, `wrong_if`, `experts`(낙관·신중 같은 수, 날짜와 출처, 60일 넘은 의견은 새 의견으로 바꿈)
 - `holdings.<종목>.claude`: `stance`, `tone`, `conv`, `horizon`, `line`, `key`, `scen`(lo·hi·prob), `review`(재검토 가격: 나쁜 경우 아래쪽 끝, 이 아래에서는 사지 않음), `review_t`, `wrong_if`, `experts`, `track`
-- `picks`: `items`(살 구간 `entry`, `review`, `p0`·`d0` 불변), `watch`, `avoid`, `closed`, `checked`(오늘 날짜)
+- `picks`: 읽는 사람은 '지금 사도 되는 가장 좋은 종목'을 원합니다. 기다리기나 조건부 목록은 의미 없다고 했습니다.
+  - `items`: 지금 가격에서 매수 추천하는 3~6개만 둡니다. 각 항목에 `tv`, `kind`(반도체 안·반도체 밖 등), `role`, `why`, `risk`, `target`(12개월 [낮은값, 높은값]), `review`, `conv`, `horizon`, `p0`·`d0`(바꾸지 않음)를 둡니다.
+  - 매 갱신마다 지금 가격으로 다시 봅니다. 목표까지 여력이 크게 줄었거나, 이유가 깨졌거나, 더 나은 종목이 생기면 `closed`로 옮기고(`kind: "추천"`, `exit`, `exit_d`, `why`) 새 종목으로 바꿉니다.
+  - 보유 6종목이 모두 반도체라 새 돈의 60%는 반도체 밖에 둔다는 원칙을 지킵니다. 현금은 항목에 넣지 않습니다(시장 위험 단계가 보여 줌).
+  - `avoid`(지금은 피할 종목), `closed`(지난 추천과 성적), `checked`(오늘 날짜). `watch`는 쓰지 않습니다(검사 오류).
 - `sa`: `d`(퀀트 기준일), `list`(종목·등급·점수·날짜·`take` 클로드의 한 줄), `alpha`(`rule`, `perf`, `recent`), `take`, `note`, `src`
 - `calendar`: `d`(YYYY-MM-DD, 한국 날짜), `at`("HH:MM" 한국 시각, 알 때만), `title`, `note`, `tag`(`금리`·`실적`·`AI 투자`·`메모리`면 그 전 36시간 매수를 멈추는 관문), `for`(관련 보유 종목), `firm`(확정이면 true), 지난 일정은 `result`와 `src`
 - `events`: 최근 사건 최신순 12개 이내 `{"d": "M/D", "k": "fact|forecast|report", "title", "body", "src"}`
