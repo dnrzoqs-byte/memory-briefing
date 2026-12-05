@@ -578,6 +578,8 @@
     const c = CL(sym);
     return c ? `<span class="lt ${esc(c.tone || 'hold')}${big ? ' lg' : ''}">${big ? '' : esc(c.horizon) + ' '}${esc(c.stance)}</span>` : '';
   }
+  const LEAN = { up: { name: '오름 쪽', cls: 'up' }, flat: { name: '박스', cls: 'flat' }, down: { name: '내림 쪽', cls: 'down' } };
+  function nearChip(sym) { const n = (CL(sym) || {}).near; return n && LEAN[n.lean] ? `<span class="nr ${LEAN[n.lean].cls}">1~3개월 ${LEAN[n.lean].name}</span>` : ''; }
   const goLink = (href, label) => `<a class="go-link" href="${esc(href)}"><span>${esc(label)}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a>`;
 
   // ---------------------------------------------------------------- 오늘
@@ -619,12 +621,12 @@
       <span class="hr-c"><span class="call ${esc(it.level.tone)}">${esc(it.level.name)}</span>${was}</span>
       <span class="hr-d num ${chgDir(s, q)}">${q ? chgText(s, q) : ''}</span>
       <span class="hr-a">${esc(it.act)}</span>
-      <span class="hr-r">${ltChip(s)}</span>
+      <span class="hr-r">${nearChip(s)}${ltChip(s)}</span>
     </a>`;
   }
   function holdingsCard(E) {
     const rows = HOLD.map((s) => (E.items[s] ? holdRow(s, E.items[s]) : '')).join('');
-    return card({ id: 'plan', title: '내 종목 대응', sub: '오늘 할 일은 규칙 계산 · 테두리 칸은 클로드의 길게 본 의견', right: tag('view'), body: `<div class="hlist">${rows || '<p class="empty">판단을 계산할 기록이 부족합니다</p>'}</div>` });
+    return card({ id: 'plan', title: '내 종목 대응', sub: '오늘 할 일은 규칙 계산 · 색 칸은 1~3개월, 테두리 칸은 2~3년 의견', right: tag('view'), body: `<div class="hlist">${rows || '<p class="empty">판단을 계산할 기록이 부족합니다</p>'}</div>` });
   }
   // ---------------------------------------------------------------- 클로드 브리핑(갱신마다 다시 쓰는 글)
   // 클라우드 예약 작업이 월~토 07:30, 월~금 16:30(한국 시간)에 research.json 을 다시 씁니다. 화면에 오르기까지 약 30분.
@@ -686,7 +688,7 @@
   function vToday() {
     const E = ENG();
     if (!E) return card({ body: '<p class="empty">판단을 계산하지 못했습니다. 위의 새로 고침을 눌러 주세요.</p>' });
-    return heroCard(E) + briefCard() + holdingsCard(E) + weekCard();
+    return heroCard(E) + briefCard() + nearCard(true) + holdingsCard(E) + weekCard();
   }
 
   // ---------------------------------------------------------------- 종목
@@ -748,9 +750,18 @@
     const ev = sc.reduce((a, x) => a + (x.prob / 100) * ((x.lo + x.hi) / 2), 0);
     const bear = sc.find((x) => x.id === 'bear');
     const nx = nextFor(sym, 4).filter((e) => !evInfo(e).past).slice(0, 3);
-    return card({ id: 'claude', cls: 'cl-card', title: '클로드 전망', sub: `${esc(c.horizon)} 시야 · ${esc(dateLabel(OUT().as_of || S.R.as_of))} 판단`, right: tag('view'), body: `
+    const nr = c.near;
+    let nearBlock = '';
+    if (nr && isNum(nr.lo) && isNum(nr.hi) && nr.lo < nr.hi) {
+      const lo = Math.min(nr.lo, p) * 0.97, hi = Math.max(nr.hi, p) * 1.03, X = (v) => ((v - lo) / (hi - lo)) * 100;
+      nearBlock = `<div class="nb"><div class="nb-h"><span>1~3개월</span>${LEAN[nr.lean] ? `<b class="nr ${LEAN[nr.lean].cls}">${LEAN[nr.lean].name}</b>` : ''}<span class="nb-r num">${esc(rangeTxt(sym, nr.lo, nr.hi))}</span></div>
+        <div class="sr-bar"><i style="left:${X(nr.lo).toFixed(1)}%;width:${Math.max(1.5, X(nr.hi) - X(nr.lo)).toFixed(1)}%"></i><u style="left:${X(p).toFixed(1)}%"></u></div>
+        <p class="nb-v">${tpl(nr.view)}</p>${nr.act ? `<p class="nb-a"><b>대응</b>${tpl(nr.act)}</p>` : ''}${nr.cat ? `<p class="nb-c">변수 · ${tpl(nr.cat)}</p>` : ''}</div>`;
+    }
+    return card({ id: 'claude', cls: 'cl-card', title: '클로드 전망', sub: `1~3개월과 ${esc(c.horizon)} 시야 · ${esc(dateLabel(OUT().as_of || S.R.as_of))} 판단`, right: tag('view'), body: `
       <div class="cl-h">${ltChip(sym, true)}<span class="cl-conv">확신 ${esc(c.conv)}</span></div>
       <p class="cl-line">${tpl(c.line)}</p>
+      ${nearBlock}
       <div class="cl-key"><span>답이 갈리는 질문</span><p>${tpl(c.key)}</p></div>
       <div class="subh">12개월 시나리오</div>
       ${sc.length ? scnRows(sym, sc, p) : ''}
@@ -945,7 +956,21 @@
     if (!O.headline) return vhead('전망', '') + card({ body: '<p class="empty">전망 자료가 없습니다</p>' });
     return vhead('전망', `클로드의 판단 · ${esc(updLabel())}`) +
       card({ id: 'big', cls: 'big', title: '큰 그림', right: tag('view'), body: `<p class="big-t">${tpl(O.headline)}</p>` }) +
-      marketScnCard(O) + signalsCard(E) + insightsCard(O) + cycleCard(O) + viewsCard(O) + wrongCard(O) + logCard() + howCard();
+      nearCard(false) + marketScnCard(O) + signalsCard(E) + insightsCard(O) + cycleCard(O) + viewsCard(O) + wrongCard(O) + logCard() + howCard();
+  }
+  // 1~3개월 전망: 지금 당장의 관점(3개월 시나리오·대응·일정). 오늘 탭에는 짧게, 전망 탭에는 자세히.
+  function nearCard(compact) {
+    const N = OUT().near;
+    if (!N || !N.view) return '';
+    const sc = (N.scen || []).map((x) => `<li class="nsc ${esc(x.id)}"><div class="nsc-h"><b>${esc(x.name)}</b><span class="ms-p"><i style="width:${x.prob}%"></i></span><b class="num">${x.prob}%</b></div>${compact ? '' : `<p>${tpl(x.cond)}${x.res ? `<span class="nsc-r"> 그러면 ${tpl(x.res)}</span>` : ''}</p>`}</li>`).join('');
+    const plan = (N.plan || []).slice(0, compact ? 3 : 8).map((x) => `<li>${tpl(x)}</li>`).join('');
+    const cal = compact ? '' : (S.R.calendar || []).filter((e) => { const d = ddays(e.d); return d != null && d >= 0 && d <= 92; }).map((e) => evRow(e)).join('');
+    return card({ id: 'near', title: '1~3개월 전망', sub: `지금 당장의 관점 · ${esc(updLabel())}`, right: tag('view'), body: `
+      <p class="nr-v">${tpl(N.view)}</p>
+      <ul class="nscs">${sc}</ul>
+      ${plan ? `<div class="subh">1~3개월 대응</div><ul class="bul tight">${plan}</ul>` : ''}
+      ${cal ? `<div class="subh">3개월 안의 일정</div><ul class="evlist compact">${cal}</ul>` : ''}
+      ${compact ? goLink('#outlook/near', '1~3개월 전망 자세히') : ''}` });
   }
   function logCard() {
     const L = (S.R.log || []).slice(0, 20);

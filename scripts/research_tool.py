@@ -157,6 +157,20 @@ def validate(R: dict, P: dict | None) -> tuple[list, list]:
     for i, w in enumerate(B.get("watch") or []):
         if len(w) > LIMITS["brief.watch"]:
             err.append(f"brief.watch[{i}] 가 {LIMITS['brief.watch']}자를 넘습니다")
+    # 1~3개월 전망(지금 당장의 관점)
+    N = (R.get("outlook") or {}).get("near") or {}
+    if not N.get("view"):
+        err.append("outlook.near(1~3개월 전망)의 view 가 없습니다")
+    ns = N.get("scen") or []
+    if [x.get("id") for x in ns] != ["up", "flat", "down"] or sum(x.get("prob", 0) for x in ns) != 100:
+        err.append("outlook.near.scen 은 up·flat·down 세 개이고 확률 합이 100이어야 합니다")
+    if not (2 <= len(N.get("plan") or []) <= 8):
+        err.append("outlook.near.plan(1~3개월 대응)은 2~8개여야 합니다")
+    for s in HOLD:
+        n = (((R.get("holdings") or {}).get(s) or {}).get("claude") or {}).get("near") or {}
+        ok = n.get("view") and n.get("act") and n.get("lean") in ("up", "flat", "down") and isinstance(n.get("lo"), (int, float)) and isinstance(n.get("hi"), (int, float)) and n["lo"] < n["hi"]
+        if not ok:
+            err.append(f"{s} claude.near(1~3개월: view·lean(up/flat/down)·lo<hi·act)가 필요합니다")
     # 시나리오 확률
     O = R.get("outlook") or {}
     if O.get("scenarios") and sum(x.get("prob", 0) for x in O["scenarios"]) != 100:
@@ -287,6 +301,12 @@ def context() -> None:
     except Exception as e:  # noqa: BLE001
         out(f"- 엔진 실행 실패: {e}")
     # 클로드 판단과 시나리오 위치
+    N = (R.get("outlook") or {}).get("near") or {}
+    out("\n## 지금 1~3개월 전망(매번 새로 씀)")
+    out(f"- view: {N.get('view')}")
+    out("- 3개월 시나리오: " + " / ".join(f"{x.get('name')} {x.get('prob')}%" for x in N.get("scen") or []))
+    for x in N.get("plan") or []:
+        out(f"- 대응: {x}")
     out("\n## 지금 클로드 판단(종목별)과 시나리오 안 위치")
     for s in HOLD:
         c = (R["holdings"][s].get("claude")) or {}
@@ -296,6 +316,9 @@ def context() -> None:
             where = "안" if isinstance(p, (int, float)) and x["lo"] <= p <= x["hi"] else ("위" if isinstance(p, (int, float)) and p > x["hi"] else "아래")
             pos.append(f"{x['id']} {x['prob']}% {fmt_px(s, x['lo'])}~{fmt_px(s, x['hi'])}({where})")
         out(f"- {NAME[s]} {fmt_px(s, p)}: {c.get('stance')}({c.get('tone')}, 확신 {c.get('conv')}) · 재검토 {fmt_px(s, c.get('review'))} · " + " / ".join(pos))
+        nr = c.get("near") or {}
+        if nr:
+            out(f"  1~3개월: {nr.get('lean')} {fmt_px(s, nr.get('lo'))}~{fmt_px(s, nr.get('hi'))} · {nr.get('act')}")
     # 추천 현황
     PK = R.get("picks") or {}
     tick = {}
