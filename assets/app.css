@@ -822,3 +822,13 @@ details.fold[open] > summary::after { transform: rotate(-135deg) translateY(-2px
 }
 .br-how { margin-top: 14px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
 .br-how a { color: var(--accent-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+/* v7.4 핵심 인사이트 */
+.bis { display: grid; gap: 10px; }
+.bi { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
+.bi-n { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--view); color: #fff; font-size: 13px; font-weight: 800; }
+.bi-c h3 { font-size: 15px; font-weight: 780; line-height: 1.45; letter-spacing: -0.03em; }
+.bi-c p { margin-top: 5px; font-size: 13.5px; line-height: 1.66; color: var(--ink-2); }
+.bi-c .bi-a { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-2); color: var(--ink); }
+.bi-a b { margin-right: 6px; font-size: 12.5px; color: var(--view); }
+.pk-chk { margin-top: 8px; padding: 9px 11px; border-radius: 10px; background: var(--accent-soft); font-size: 13.5px; line-height: 1.6; color: var(--ink); }
+.pk-chk b { margin-right: 6px; font-size: 12.5px; color: var(--accent-ink); }

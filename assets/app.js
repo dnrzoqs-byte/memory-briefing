@@ -652,13 +652,16 @@
     const li = (B.happened || []).map((x) => `<li>${tpl(x.t)}${srcLinks(x.src)}</li>`).join('');
     const ch = (B.changed || []).map((c) => `<li><span class="br-cn">${esc(c.name || symName(c.sym || ''))}</span><span class="br-cv">${esc(c.from || '')}<i aria-hidden="true">→</i><b>${esc(c.to || '')}</b></span>${c.why ? `<p>${tpl(c.why)}</p>` : ''}</li>`).join('');
     const wt = (B.watch || []).map((x) => `<li>${tpl(x)}</li>`).join('');
+    // 핵심 인사이트: 사실을 엮은 해석(주장 · 근거와 연결 · 내 대응). 있으면 맨 위, 사실 목록은 근거로 접어 둡니다.
+    const ins = (B.insights || []).map((x, i) => `<li class="bi"><span class="bi-n num">${i + 1}</span><div class="bi-c"><h3>${tpl(x.title)}</h3><p>${tpl(x.t)}</p>${x.act ? `<p class="bi-a"><b>내 대응</b>${tpl(x.act)}</p>` : ''}</div></li>`).join('');
     return card({ id: 'brief', cls: 'cl-card br', title: '클로드 브리핑', sub: `${esc(updLabel())}${nx ? ' · 다음 ' + esc(whenShort(nx)) + ' 무렵' : ''}`, right: tag('view'), body: `
       ${age != null && age > 30 ? `<p class="br-stale">자동 갱신이 늦어지고 있습니다. ${Math.floor(age)}시간 전에 쓴 글입니다. 시세와 오늘 판단은 실시간입니다.</p>` : ''}
       <p class="br-h">${tpl(B.head)}</p>
       ${B.body ? `<p class="br-b">${tpl(B.body)}</p>` : ''}
-      ${li ? `<div class="subh">핵심 소식</div><ul class="br-l">${li}</ul>` : ''}
+      ${ins ? `<div class="subh">핵심 인사이트</div><ol class="bis">${ins}</ol>` : li ? `<div class="subh">핵심 소식</div><ul class="br-l">${li}</ul>` : ''}
       ${ch ? `<div class="subh">달라진 판단</div><ul class="br-c">${ch}</ul>` : ''}
       ${wt ? `<div class="subh">다음에 볼 것</div><ul class="bul tight">${wt}</ul>` : ''}
+      ${ins && li ? `<details class="sub-more"><summary>근거가 된 소식 ${(B.happened || []).length}개와 출처</summary><ul class="br-l">${li}</ul></details>` : ''}
       <p class="br-how">위의 새로 고침은 시세와 오늘 판단을 바로 다시 받습니다. 이 글은 클로드가 사실을 확인해 쓰는 데 20~30분이 걸려 하루 두 번 자동으로 씁니다. 바로 다시 쓰게 하려면 <a href="${RERUN_URL}" target="_blank" rel="noopener">지금 다시 쓰기</a>를 눌러 claude.ai에서 실행합니다.</p>
       ${goLink('#outlook', '큰 그림과 시나리오 보기')}` });
   }
@@ -986,6 +989,7 @@
       <div class="pk-h"><div class="pk-id"><span class="pk-k">${esc(it.kind || '')}</span><h3>${esc(it.name)}${it.code ? `<span class="sk-code">${esc(it.code)}</span>` : ''}</h3><p>${esc(it.role || '')}</p></div><span class="call ${esc(call.tone)}">${esc(call.name)}</span></div>
       ${pxRow}
       ${call.t ? `<p class="pk-c">${esc(call.t)}</p>` : ''}
+      ${it.check ? `<p class="pk-chk"><b>${esc(dateLabel((S.R.picks || {}).checked || ''))} 점검</b>${tpl(it.check)}</p>` : ''}
       <p class="pk-w">${tpl(it.why)}</p>
       ${it.how ? `<p class="pk-w">${tpl(it.how)}</p>` : ''}
       ${plan}

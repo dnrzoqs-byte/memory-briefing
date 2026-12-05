@@ -682,6 +682,31 @@ def update_data() -> dict:
         time.sleep(0.2)
     data["quotes"], data["series"] = quotes, series
 
+    # 1-2) 추천·피할·씨킹알파 종목 시세(가볍게: 지금가·전일 대비·52주 고점). 클로드 예약 작업은 클라우드 네트워크 제한으로
+    #      TradingView 에 못 닿을 때가 있어, 추천을 다시 고를 때 이 값을 씁니다.
+    pick_q, old_pq = {}, (prev2.get("pick_quotes") or remote2.get("pick_quotes") or {})
+    try:
+        R0 = load_json(RESEARCH_PATH) or {}
+        P0 = R0.get("picks") or {}
+        syms = []
+        for k in ("items", "avoid", "closed"):
+            syms += [it.get("sym") for it in (P0.get(k) or [])]
+        syms += [it.get("sym") for it in ((R0.get("sa") or {}).get("list") or [])]
+        syms = [s for s in dict.fromkeys(syms) if s and s != "CASH" and s not in quotes]
+        for sym in syms[:30]:
+            try:
+                _m, dts, vals = fetch_yahoo(sym)
+                pick_q[sym] = {"price": r2(vals[-1], 2), "chg_pct": r2((vals[-1] / vals[-2] - 1) * 100, 2), "date": dts[-1],
+                               "hi52": r2(max(vals[-252:]), 2), "lo52": r2(min(vals[-252:]), 2)}
+            except Exception as e:  # noqa: BLE001
+                log(f"[WARN] pick {sym}: {e}")
+                if old_pq.get(sym):
+                    pick_q[sym] = dict(old_pq[sym], stale=True)
+            time.sleep(0.15)
+    except Exception as e:  # noqa: BLE001
+        log(f"[WARN] pick quotes: {e}")
+    data["pick_quotes"] = pick_q
+
     # 2) D램 현물
     try:
         dram, stamps = fetch_dramexchange()

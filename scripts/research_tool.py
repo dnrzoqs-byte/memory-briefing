@@ -131,6 +131,16 @@ def validate(R: dict, P: dict | None) -> tuple[list, list]:
         lim = LIMITS[f"brief.{key}"]
         if len(B.get(key) or "") > lim:
             err.append(f"brief.{key} 가 {lim}자를 넘습니다({len(B.get(key))}자)")
+    ins = B.get("insights") or []
+    if not (2 <= len(ins) <= 3):
+        err.append(f"brief.insights(핵심 인사이트)는 2~3개여야 합니다({len(ins)}개). 사실 나열이 아니라 '그래서 무엇을 뜻하고 무엇을 하는가'입니다")
+    for i, x in enumerate(ins):
+        if not x.get("title") or not x.get("t") or not x.get("act"):
+            err.append(f"brief.insights[{i}] 에 title(주장)·t(근거와 연결)·act(내 대응)가 모두 필요합니다")
+        else:
+            for k, lim in (("title", 70), ("t", 260), ("act", 160)):
+                if len(x[k]) > lim:
+                    err.append(f"brief.insights[{i}].{k} 가 {lim}자를 넘습니다({len(x[k])}자)")
     hp = B.get("happened") or []
     if not (2 <= len(hp) <= 6):
         err.append(f"brief.happened 는 2~6개여야 합니다({len(hp)}개)")
@@ -187,6 +197,10 @@ def validate(R: dict, P: dict | None) -> tuple[list, list]:
             err.append(f"추천 {it.get('sym')} 에 재검토 가격 review 가 필요합니다")
         if not it.get("tv"):
             err.append(f"추천 {it.get('sym')} 에 실시간 시세용 tv 심볼이 필요합니다")
+        if not it.get("check"):
+            err.append(f"추천 {it.get('sym')} 에 이번 점검 내용 check(무엇을 다시 봤고 왜 여전히 매수인지)가 필요합니다")
+        elif len(it["check"]) > 200:
+            err.append(f"추천 {it.get('sym')} check 가 200자를 넘습니다")
     for it in PK.get("closed") or []:
         if not (isinstance(it.get("exit"), (int, float)) and it.get("exit_d") and it.get("why")):
             err.append(f"뺀 추천 {it.get('sym')} 에 exit·exit_d·why 가 필요합니다")
@@ -293,10 +307,15 @@ def context() -> None:
         if it.get("tv"):
             tick.setdefault(it["sym"], it["tv"])
     tv = tv_quotes(tick) if tick else {}
+    if "_err" in tv or not tv:
+        PQ = L.get("pick_quotes") or {}
+        tv = {k: [v.get("price")] for k, v in PQ.items() if isinstance(v.get("price"), (int, float))}
+        if tv:
+            out(f"- TradingView 대신 수집기 시세(pick_quotes, {L.get('updated_at')})를 씁니다")
     out("\n## 매수 추천·피할 종목(추천일 가격 p0 는 바꾸지 않음)")
     out("매수 추천은 '지금 사도 되는 가장 좋은 종목'만 둡니다. 12개월 목표 여력이 줄었거나 이유가 깨졌거나 더 나은 종목이 있으면 closed 로 옮기고 바꿉니다.")
-    if "_err" in tv:
-        out(f"- TradingView 시세를 받지 못했습니다({tv['_err']}). 가격은 검색으로 확인하세요")
+    if not tv:
+        out("- 추천 종목 시세를 받지 못했습니다. 가격은 검색으로 확인하세요")
     for k in ("items", "avoid"):
         for it in PK.get(k) or []:
             if it.get("sym") == "CASH":
@@ -339,6 +358,8 @@ def context() -> None:
     B = R.get("brief") or {}
     out("\n## 지금 브리핑(이번 갱신에서 다시 씀)")
     out(f"- head: {B.get('head')}")
+    for x in B.get("insights") or []:
+        out(f"- 인사이트: {x.get('title')} / {x.get('t')} / 대응: {x.get('act')}")
     out(f"- body: {B.get('body')}")
     for x in B.get("watch") or []:
         out(f"- watch: {x}")
